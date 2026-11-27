@@ -8,9 +8,12 @@ const ENV = new URL("../.env", import.meta.url);
 if (!existsSync(ENV)) throw new Error(".env not found — copy .env.example first");
 let env = readFileSync(ENV, "utf8");
 
+// `--testnet` generates separate keys (never reuse testnet keys on mainnet, per Celo docs).
+const testnet = process.argv.includes("--testnet");
+const p = testnet ? "TESTNET_" : "";
 const roles = [
-  ["OPERATOR_PRIVATE_KEY", "Operator (plain EOA): fund this one; owns the ERC-8004 identity"],
-  ["ALTANA_ADMIN_PRIVATE_KEY", "Altana admin (team demo wallet): funded by the operator"],
+  [`${p}OPERATOR_PRIVATE_KEY`, `${testnet ? "[TESTNET] " : ""}Operator (plain EOA): fund this one; owns the ERC-8004 identity`],
+  [`${p}ALTANA_ADMIN_PRIVATE_KEY`, `${testnet ? "[TESTNET] " : ""}Altana admin (team demo wallet): funded by the operator`],
 ];
 
 for (const [name, label] of roles) {
