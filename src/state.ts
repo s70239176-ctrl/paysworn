@@ -28,6 +28,14 @@ export function saveState(net: NetworkConfig, s: PayswornState) {
   writeFileSync(new URL(`${net.name}-state.json`, dir), JSON.stringify(rest, null, 2) + "\n");
 }
 
+/** Rename NAME=… in .env to NAME_RETIRED_<unix>=… (e.g. after revoking a session key). Never prints it. */
+export function retireSecret(name: string) {
+  const envUrl = new URL("../.env", import.meta.url);
+  const env = readFileSync(envUrl, "utf8");
+  writeFileSync(envUrl, env.replace(new RegExp(`^${name}=`, "m"), `${name}_RETIRED_${Math.floor(Date.now() / 1000)}=`));
+  delete process.env[name];
+}
+
 /** Append NAME=value to .env if NAME isn't set yet. Never prints the value. */
 export function storeSecret(name: string, value: string) {
   const envUrl = new URL("../.env", import.meta.url);

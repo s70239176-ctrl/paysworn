@@ -24,6 +24,16 @@ export function taggedWalletClient(envName: string, net: NetworkConfig = activeN
   );
 }
 
+/**
+ * UNTAGGED client — use ONLY to send plain CELO to an Altana (EIP-7702) wallet. Once delegated, the
+ * account treats any calldata as a function call, so a value transfer carrying the ERC-8021 suffix as
+ * data reverts (observed on Celo Sepolia: 0x3c10b94e). Funding isn't product flow, so it needn't count.
+ */
+export function plainWalletClient(envName: string, net: NetworkConfig = activeNetwork()) {
+  const account = privateKeyToAccount(readKey(envName));
+  return createWalletClient({ account, chain: net.chain, transport: http(net.rpcUrl) });
+}
+
 /** Decodes the attribution codes from a mined tx; throws if our code isn't among them. */
 export async function assertTagged(hash: Hex, net: NetworkConfig = activeNetwork()) {
   const result = await verifyTx({ client: publicClient(net), hash });

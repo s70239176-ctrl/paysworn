@@ -1,0 +1,35 @@
+# Celo Sepolia rehearsal log
+
+The full Paysworn loop runs on Celo Sepolia (chain 11142220) before mainnet. Textile has no Celo testnet, so a `MockReactor` plays its part. It keeps the properties our safety design relies on: maker-signed quotes, quotes bound to one taker, deadlines, single-use nonces, and pulls made through an allowance the owner set. On mainnet the same code calls Textile's real reactor.
+
+| Step | Result | Evidence |
+|---|---|---|
+| Attribution tag on a plain tx | ✅ `["celo_5dd113c1f89b"]` decoded by `verifyTx` | [tx](https://celo-sepolia.blockscout.com/tx/0xfa0503d3718a4ce54fce61d589adcb6efcdb755bcd5d7f954a462bd002d13715) |
+| ERC-8004 identity | ✅ agentId **1207**, owner = operator, tagged | [tx](https://celo-sepolia.blockscout.com/tx/0xaa93b09cb4452d96a6b792f60459875896f011cef7c85c3c665a29bc0a1cf046) |
+| Contracts | ✅ PayeeLock, tUSD, tNGN, MockReactor deployed; 17/17 Foundry tests (incl. 512 fuzz runs) | `deployments/testnet.json` |
+| Owner setup (one relayed intent: 2 bounded allowances + createPact) | ✅ CONFIRMED, tagged `["altana","celo_5dd113c1f89b"]` | [tx](https://celo-sepolia.blockscout.com/tx/0x6adf7046cafea69328a55caf448852f73b34cd73a3433bd8b06a3fd4d18ddae4) |
+| Split session grants (Converter, Payer) | ✅ granted, keys only in `.env` | [converter](https://celo-sepolia.blockscout.com/tx/0xcb3925341d79353134ba238505fc3ffff219495399b0ab6515376d3bc773d946) · [payer](https://celo-sepolia.blockscout.com/tx/0x29e15f933bddd2574a7ce613f5c8352248c8c11a5fef501cd9e14b91bd6cb301) |
+| Converter: exact-output quote, 3.476 tUSD → exactly ₦5,000 | ✅ CONFIRMED, tagged | [tx](https://celo-sepolia.blockscout.com/tx/0xc5c6294900751c9da6ad4d865c3ec332cf03faf0578e5940004b235eabe16aef) |
+| Payer: `PayeeLock.pay` sends ₦5,000 to the fixed payee | ✅ CONFIRMED, tagged | [tx](https://celo-sepolia.blockscout.com/tx/0x7026e600bb19437a3f33850e6e004f2becee0e163993fc601b1614c47a792c6a) |
+| Revoke Payer only (one tx) | ✅ revoked; Payer key refused; Converter still works | [revoke](https://celo-sepolia.blockscout.com/tx/0xc5f9d5442379550c9ef4aae6bcac8fc49c994cc2c0919a841f8453f36f6e2d16) · [converter after](https://celo-sepolia.blockscout.com/tx/0xbbf5d98954c5c0c09bd0e2cb83b3c4cbc1d2f51e76fd86b0163c46cf190953d2) |
+
+## Red team: attacks with leaked or misused keys
+
+| Attack | Outcome |
+|---|---|
+| Leaked Payer key calls `tNGN.transfer(attacker)` | **Stopped:** `call_not_permitted` |
+| Leaked Payer key calls `tUSD.approve(attacker, max)` | **Stopped:** `call_not_permitted` |
+| Converter key calls `PayeeLock.pay` (wrong role) | **Stopped:** `call_not_permitted` |
+| Converter key converts past its 5 tUSD/day cap | **Stopped:** `spend_limit_exceeded`, i.e. the account's own `ExceededSpendLimit` revert |
+| Payer key pays again too soon | Stopped. Onchain it hit an empty balance first; the interval rule itself is proven in Foundry tests. A clean onchain rerun is due after the 00:00 UTC cap reset. |
+| Attacker balance after all attempts | **0** |
+
+## Findings (verified onchain)
+
+1. **G1 answered: Altana's session spend cap counts tokens that an allowlisted contract pulls.** The reactor's `transferFrom` counts against the Converter's tUSD cap. The account enforces this itself (`ExceededSpendLimit` / `0x9054c912`, surfaced by the relay's simulation), not an SDK-side pre-check. So Paysworn has two independent caps: the session spend limit and the owner's bounded allowance.
+2. **Relayed `execute` intents carry our tag** (`altana,celo_5dd113c1f89b`), and `verifyTx` decodes it.
+3. **Session grant and revoke transactions are *not* tagged with our `appCode`**, unlike `execute`. *(Altana review candidate.)*
+4. **Plain CELO transfers carrying the ERC-8021 suffix revert once a wallet is an Altana (EIP-7702) account.** Error `0x3c10b94e`: the account treats the suffix as calldata. Apps that tag every tx (as Celo's guide recommends) can't fund an Altana wallet with native CELO. Workaround: send funding transfers untagged. *(Altana review candidate.)*
+5. **viem's `deployContract` bypasses `withAttribution`**, so creation txs went out untagged. Fix: send the creation code through `sendTransaction`. Verified that constructor arguments still decode correctly with the suffix appended.
+6. An Altana wallet's address equals its admin EOA (EIP-7702), so users keep their existing address.
+7. Keystore registration cost about 0.19 S-CELO per key on Sepolia. Mainnet is $0.50 per registration via an oracle.
