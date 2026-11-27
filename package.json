@@ -1,0 +1,25 @@
+{
+  "name": "paysworn",
+  "version": "1.0.0",
+  "description": "Paysworn pays the people you owe exact pesos, rupiah or naira, on time, at the best Textile price inside the pay window. The money stays in your own dollar wallet. Each payment runs under a mandate the payee can check onchain, with agent keys that can't pay anyone else.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/s70239176-ctrl/paysworn.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/s70239176-ctrl/paysworn/issues"
+  },
+  "homepage": "https://github.com/s70239176-ctrl/paysworn#readme",
+  "private": "true",
+  "dependencies": {
+    "viem": "2.58.8"
+  }
+}
