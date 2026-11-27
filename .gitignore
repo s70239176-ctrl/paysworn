@@ -1,0 +1,8 @@
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.key
+node_modules/
+dist/
+.self/
