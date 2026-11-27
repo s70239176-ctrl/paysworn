@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Paysworn">
+  <rect width="128" height="128" rx="28" fill="#0F2A1D"/>
+  <path d="M40 34h30a22 22 0 0 1 0 44H54v18H40z" fill="none" stroke="#FCFF52" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M60 56l9 9 17-19" fill="none" stroke="#35D07F" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

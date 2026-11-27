@@ -1,0 +1,13 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Paysworn (testnet)",
+  "description": "Paysworn pays the people you owe exact local currency (pesos, rupiah, naira) on time, at the best Textile FX price inside the pay window, from the payer's own non-custodial Altana wallet, under split session keys and a payee lock that the payee can verify onchain. Celo Sepolia rehearsal identity.",
+  "image": "https://raw.githubusercontent.com/s70239176-ctrl/paysworn/main/agent/paysworn.svg",
+  "services": [
+    { "name": "web", "endpoint": "https://github.com/s70239176-ctrl/paysworn" }
+  ],
+  "x402Support": false,
+  "active": true,
+  "supportedTrust": ["reputation"],
+  "registrations": []
+}
