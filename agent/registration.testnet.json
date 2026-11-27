@@ -4,10 +4,20 @@
   "description": "Paysworn pays the people you owe exact local currency (pesos, rupiah, naira) on time, at the best Textile FX price inside the pay window, from the payer's own non-custodial Altana wallet, under split session keys and a payee lock that the payee can verify onchain. Celo Sepolia rehearsal identity.",
   "image": "https://raw.githubusercontent.com/s70239176-ctrl/paysworn/main/agent/paysworn.svg",
   "services": [
-    { "name": "web", "endpoint": "https://github.com/s70239176-ctrl/paysworn" }
+    {
+      "name": "web",
+      "endpoint": "https://github.com/s70239176-ctrl/paysworn"
+    }
   ],
   "x402Support": false,
   "active": true,
-  "supportedTrust": ["reputation"],
-  "registrations": []
+  "supportedTrust": [
+    "reputation"
+  ],
+  "registrations": [
+    {
+      "agentId": 1207,
+      "agentRegistry": "eip155:11142220:0x8004A818BFB912233c491871b3d84c89A494BD9e"
+    }
+  ]
 }
