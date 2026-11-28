@@ -33,3 +33,20 @@ The full Paysworn loop runs on Celo Sepolia (chain 11142220) before mainnet. Tex
 5. **viem's `deployContract` bypasses `withAttribution`**, so creation txs went out untagged. Fix: send the creation code through `sendTransaction`. Verified that constructor arguments still decode correctly with the suffix appended.
 6. An Altana wallet's address equals its admin EOA (EIP-7702), so users keep their existing address.
 7. Keystore registration cost about 0.19 S-CELO per key on Sepolia. Mainnet is $0.50 per registration via an oracle.
+
+## Multi-tenant service and browser app (28 Nov)
+
+**E2E script** (`scripts/e2e-onboard.ts`): a brand-new headless passkey wallet goes through the whole flow against the live service on Celo Sepolia.
+- Pact #3 was paid in its pay window: the agent watched rates for 37% of the window, then converted at the best rate seen.
+- Receipt: ₦2,000 for $1.3893, **+5.75% vs the official mid-market rate**, $0.13 saved against a 3.5% baseline.
+
+**Browser app** (`app/`, temporary testnet wallet): every step was clicked through in the app, including Get test funds, the live quote, Review, three signing steps, registration, the agent feed, the receipt and **Stop payments**.
+- Pact #4: paid ₦2,000 (+5.75%, $0.13 saved), then the Payer key was revoked from the app.
+- The proof page immediately showed **"Agent stopped"**, and the agent logged `stopped: the owner revoked the Payer key` at its next check.
+
+**Fixed along the way:**
+- The testnet faucet endpoint had a nonce race between two operator clients. Operator transactions now go through a serial queue with explicit pending nonces.
+- The agent could run out of CELO for relay fees mid-cycle. The engine now stops early with "add CELO". The design already guaranteed no double conversion: the next tick pays from the naira already bought.
+- Revocations were noticed only at the next due time. Sleeps are now capped at 10 minutes.
+- Per-period caps could exceed the pact's lifetime budget. They are now clamped to it.
+- Onboarding now quotes grant costs before any signature. A passkey wallet's first grant costs about 1.48 S-CELO, against 0.37 for an EOA admin wallet.

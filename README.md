@@ -4,7 +4,7 @@
 
 Paysworn is built on Celo for the **Agents Open for Business** hackathon and enters two tracks: **Stablecoin Corridors (Textile FX)** and **Altana Smart Agentic Wallets**.
 
-> **Status (28 Nov 2026):** the full loop runs end to end on **Celo Sepolia**, with every step evidenced onchain (see [`docs/REHEARSAL.md`](docs/REHEARSAL.md)). The **Textile mainnet integration** is built and checked against the live API without spending funds. The **mainnet run** is next ([`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md)). This README is updated as mainnet evidence lands.
+> **Status (28 Nov 2026):** the product runs end to end on **Celo Sepolia**: browser onboarding with a passkey wallet, the always-on multi-tenant agent, pay-window conversion at live Textile prices, payment, receipts, and an in-app revoke that stops the agent. Every step is evidenced onchain (see [`docs/REHEARSAL.md`](docs/REHEARSAL.md)). The **Textile mainnet integration** is built and checked against the live API without spending funds. The **mainnet run** is next ([`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md)). This README is updated as mainnet evidence lands.
 
 ---
 
@@ -17,11 +17,14 @@ Paying someone in another currency every week or month (a parent's upkeep, an as
 1. **You keep your dollars in your own wallet.** It's an Altana smart wallet (EIP-7702), so your existing address becomes the account.
 2. **You set a pact:** pay this person exactly this much local currency, at most this often, until this date. The pact lives onchain in **PayeeLock**.
 3. **You grant two narrow agent keys:**
-   - **Converter** may only fill Textile FX quotes (`executeBatch` on Textile's reactor), within an onchain daily cap on USD₮.
-   - **Payer** may only call `PayeeLock.pay(pactId)`, within an onchain daily cap on the local token.
-4. **The agent runs each cycle.** It checks whether the pact is due, converts **only the shortfall** with an exact-output Textile quote, and pays. Before spending, it checks every limit (caps, budgets, balance, quote expiry). If one fails, it stops and says why instead of sending a transaction that would fail.
-5. **The payee can verify the mandate.** The [proof page](web/index.html) reads the pact, the agent keys, what each key may call, its remaining cap, the approved budget and the payment history, all straight from the chain.
-6. **You can stop it in one transaction.** Revoking the Payer key stops payments, and the Converter keeps working, because the duties are split.
+   - **Converter** may only fill Textile FX quotes (`executeBatch` on Textile's reactor), within an onchain per-period cap on USD₮.
+   - **Payer** may only call `PayeeLock.pay(pactId)`, within an onchain per-period cap on the local token.
+
+   The agent service generates both keys and keeps them sealed. Your browser only ever sees their public keys. Before taking over, the agent **verifies the whole setup onchain**.
+4. **The agent picks its moment.** When a payment falls due, it watches live Textile exact-output prices through your **pay window**. It uses the optimal-stopping rule: observe the first 1/e (about 37%), then convert at the first rate at least as good as the best seen. A deadline fallback means a payment is never late because of the rate rule, and your own target and floor rates always win. It converts **only the shortfall**, then pays. Before spending, it checks every limit (caps, budgets, balance, fees, quote expiry). If one fails, it stops and says why instead of sending a transaction that would fail.
+5. **Every payment gets a receipt.** It shows the rate achieved against an independent market reference and against what you used to pay. Paying through Textile has been **+5.7% more naira per dollar** than the official mid-market rate in our tests.
+6. **The payee can verify the mandate.** The [proof page](web/index.html) reads the pact, the agent keys, what each key may call, its remaining cap, the approved budget and the payment history, all straight from the chain.
+7. **You can stop it in one transaction.** "Stop payments" in the app revokes the Payer key. The agent stops, and the payee's proof page says so.
 
 ```mermaid
 flowchart LR
@@ -34,6 +37,19 @@ flowchart LR
   L -- pulls from W, pays --> Y["Payee"]
   Y -. reads chain .-> PP["Proof page (no backend)"]
 ```
+
+## Components
+
+| Part | What it is |
+|---|---|
+| `app/` | Onboarding web app (Vite + TypeScript). Passkey wallet create and recover, funding, the pact form with live quotes, a review that spells out every limit, resumable signing, a live agent feed, receipts, and in-app revoke |
+| `src/service/` | Always-on agent service (Hono + Node's built-in SQLite). Session keys are AES-256-GCM sealed and row-bound; a one-time registration token plus onchain verification gates every registration; a scheduler with error back-off; an event log and signed webhooks |
+| `src/engine.ts` | Pure decision engine: pay window, optimal stopping, owner target and floor, every limit. Fully unit-tested |
+| `src/agent.ts` | Snapshot → decide → act, with firm quotes re-checked against the same limits before sending |
+| `src/textile.ts` | Textile RFQ v2 venue (live partner key) with quote guards |
+| `src/onboard.ts` | Onboarding logic shared by the app and the end-to-end test |
+| `contracts/PayeeLock.sol` | Fixes payee, amount, interval and expiry onchain; holds no funds |
+| `web/index.html` | Payee proof page: static, chain reads only |
 
 ## Why this needs both sponsors
 
@@ -95,25 +111,42 @@ npx tsx --env-file=.env scripts/rehearsal/04-redteam.ts
 npx tsx --env-file=.env scripts/rehearsal/05-revoke.ts
 ```
 
-**Proof page:** serve the repo root (for example `python -m http.server`) and open `/web/?net=testnet&pact=0`. It's static, with no backend, and deploys as-is to Vercel (see `vercel.json`).
+**Agent service and onboarding app (testnet):** set `PAYSWORN_MASTER_KEY` in `.env` to 64 hex characters (it seals session keys), then:
+
+```bash
+PAYSWORN_NETWORKS=testnet npm run service      # API + scheduler on 127.0.0.1:5181
+npm run app:dev                                 # onboarding app on http://127.0.0.1:5182/app/
+npx tsx --env-file=.env scripts/e2e-onboard.ts  # or: a scripted new user, end to end
+```
+
+On testnet the app offers "Get test funds", plus a clearly labelled temporary in-memory wallet for browsers without passkeys.
+
+**Proof page:** serve the repo root (for example `python -m http.server`) and open `/web/?net=testnet&pact=0`.
+
+**Tests:** `npm run typecheck && npm test` (53 unit tests) and `cd contracts && forge test` (17, including fuzzing).
+
+**Site build (Vercel):** `npm run build:site` produces `dist/`: the proof page at `/`, the app at `/app/`, and `networks.json`.
 
 **Mainnet:** follow [`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md).
 
 ## Repo layout
 
 ```
+app/         onboarding web app (Vite)
 contracts/   PayeeLock (+ testnet-only mocks), Foundry tests: 17 passing incl. fuzzing
-src/         config, tagged clients, Altana sessions, Textile venue, agent cycle
-scripts/     identity, deploys, rehearsal steps 01–06, live Textile check
+src/         engine, agent, Textile venue, Altana wiring, receipts, reference rates, onboarding
+src/service/ agent service: API, scheduler, sealed storage, onchain verifier
+test/        53 unit tests (Vitest)
+scripts/     identity, deploys, rehearsal steps 01–06, e2e onboarding, site build
 web/         payee proof page (static, reads chain only)
 agent/       ERC-8004 registration file and logo
-docs/        rehearsal evidence, mainnet runbook
+docs/        rehearsal evidence, mainnet runbook, demo script, submission, Altana reviews
 deployments/ addresses and key-free session records
 ```
 
 ## Findings for sponsors
 
-These came out of building Paysworn and are documented and reproducible in [`docs/REHEARSAL.md`](docs/REHEARSAL.md):
+These came out of building Paysworn and are documented and reproducible in [`docs/REHEARSAL.md`](docs/REHEARSAL.md), with drafted product reviews in [`docs/ALTANA-REVIEWS.md`](docs/ALTANA-REVIEWS.md):
 1. Altana session **grant and revoke transactions don't carry the app's attribution code**, while `execute` intents do.
 2. A **plain CELO transfer that carries an ERC-8021 suffix reverts** once a wallet is an Altana (EIP-7702) account (`0x3c10b94e`). Apps that tag every transaction can't fund Altana wallets with native CELO.
 3. viem's **`deployContract` bypasses `withAttribution`**, so creation transactions go out untagged unless they're sent via `sendTransaction`.
