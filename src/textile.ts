@@ -7,7 +7,7 @@
 // (the only method seen on the mainnet reactor), value 0, right chain, bound to our taker, delivering
 // at least the exact amount asked for, with time left before expiry. Anything else is refused.
 import { getAddress, toFunctionSelector, type Address, type Hex } from "viem";
-import type { FxQuote, FxVenue } from "./fx.js";
+import { textilePreview, type FxQuote, type FxVenue } from "./fx.js";
 
 const API = "https://api.textilecredit.com/v2";
 export const TEXTILE_SWAP_SIGNATURE = "executeBatch((bytes,bytes)[])";
@@ -61,6 +61,9 @@ export function textileVenue(opts: { apiKey: string; chainId: number; reactor: A
   }
 
   return {
+    async preview({ sellToken, buyToken, amountOut }) {
+      return textilePreview(sellToken, buyToken, amountOut);
+    },
     async quoteExactOut({ taker, sellToken, buyToken, amountOut }) {
       const d = await call("/rfq/request", {
         method: "POST",

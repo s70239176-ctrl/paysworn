@@ -27,7 +27,7 @@ export function resources(net: NetworkConfig, st: PayswornState): Resources {
       local: { address: d.tNGN!, symbol: "tNGN", decimals: 6 },
       reactor: d.mockReactor!,
       swapSignature: "fill((address,address,address,uint256,uint256,uint256,uint256),bytes)",
-      venue: mockVenue({ reactor: d.mockReactor!, makerKey: readKey(net.keyEnv.operator), chainId: net.chain.id, ratePerDollarE6: 1_438_568_799n }),
+      venue: mockVenue({ reactor: d.mockReactor!, makerKey: readKey(net.keyEnv.operator), chainId: net.chain.id, ratePerDollarE6: 1_438_568_799n, livePricing: true }),
       payeeLock: d.payeeLock!,
       approveNeedsReset: false,
     };

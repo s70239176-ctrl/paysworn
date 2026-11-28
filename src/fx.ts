@@ -24,8 +24,26 @@ export interface FxQuote {
 }
 
 export interface FxVenue {
+  /** Firm, executable exact-output quote bound to `taker`. */
   quoteExactOut(args: { taker: Address; sellToken: Address; buyToken: Address; amountOut: bigint }): Promise<FxQuote>;
+  /** Indicative exact-output price (free; reserves nothing). Undefined when no maker is pricing. */
+  preview(args: { sellToken: Address; buyToken: Address; amountOut: bigint }): Promise<{ dollarsNeeded: bigint } | undefined>;
 }
+
+/** Textile's public indicative price for exactly `amountOut` of `buyToken` on Celo mainnet. */
+export async function textilePreview(sellToken: Address, buyToken: Address, amountOut: bigint, fetcher: typeof fetch = fetch) {
+  const res = await fetcher("https://api.textilecredit.com/v2/rfq/preview", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chainId: 42220, sellToken, buyToken, buyAmount: amountOut.toString() }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const d = ((await res.json().catch(() => ({}))) as { data?: { status?: string; takerPays?: string } }).data;
+  return d?.status === "preview" && d.takerPays ? { dollarsNeeded: BigInt(d.takerPays) } : undefined;
+}
+
+const MAINNET_USDT = "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e" as const;
+const MAINNET_CNGN = "0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f" as const;
 
 export const mockReactorAbi = parseAbi([
   "struct Quote { address taker; address tokenIn; address tokenOut; uint256 amountIn; uint256 amountOut; uint256 deadline; uint256 nonce; }",
@@ -33,13 +51,29 @@ export const mockReactorAbi = parseAbi([
   "function quoteDigest(Quote q) view returns (bytes32)",
 ]);
 
-/** TESTNET maker: prices at a fixed rate (local units per 1 dollar, scaled 1e6) and signs like MockReactor expects. */
-export function mockVenue(opts: { reactor: Address; makerKey: Hex; chainId: number; ratePerDollarE6: bigint; ttlSeconds?: number }): FxVenue {
+/**
+ * TESTNET maker, signing quotes the way MockReactor expects. With `livePricing`, it prices exactly as
+ * Textile prices USD₮→cNGN on Celo mainnet right now (tNGN and cNGN are both 6 dp), so rehearsals see
+ * real rate movement; otherwise (or if Textile is unreachable) it uses the fixed `ratePerDollarE6`.
+ */
+export function mockVenue(opts: {
+  reactor: Address; makerKey: Hex; chainId: number; ratePerDollarE6: bigint; ttlSeconds?: number; livePricing?: boolean; fetcher?: typeof fetch;
+}): FxVenue {
   const maker = privateKeyToAccount(opts.makerKey);
+  const fixed = (amountOut: bigint) => (amountOut * 10n ** 6n + opts.ratePerDollarE6 - 1n) / opts.ratePerDollarE6; // maker rounds up
+  async function price(amountOut: bigint): Promise<bigint> {
+    if (opts.livePricing) {
+      const live = await textilePreview(MAINNET_USDT, MAINNET_CNGN, amountOut, opts.fetcher).catch(() => undefined);
+      if (live) return live.dollarsNeeded;
+    }
+    return fixed(amountOut);
+  }
   return {
+    async preview({ amountOut }) {
+      return { dollarsNeeded: await price(amountOut) };
+    },
     async quoteExactOut({ taker, sellToken, buyToken, amountOut }) {
-      // amountIn = ceil(amountOut / rate) — both tokens 6 dp on testnet; maker rounds in its favour.
-      const amountIn = (amountOut * 10n ** 6n + opts.ratePerDollarE6 - 1n) / opts.ratePerDollarE6;
+      const amountIn = await price(amountOut);
       const deadline = Math.floor(Date.now() / 1000) + (opts.ttlSeconds ?? 120);
       const nonce = BigInt(keccak256(encodePacked(["address", "uint256", "uint256"], [taker, BigInt(Date.now()), amountOut])));
       const q = { taker, tokenIn: sellToken, tokenOut: buyToken, amountIn, amountOut, deadline: BigInt(deadline), nonce };

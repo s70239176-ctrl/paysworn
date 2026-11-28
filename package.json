@@ -4,7 +4,8 @@
   "description": "Paysworn pays the people you owe exact pesos, rupiah or naira, on time, at the best Textile price inside the pay window. The money stays in your own dollar wallet. Each payment runs under a mandate the payee can check onchain, with agent keys that can't pay anyone else.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
   },
   "repository": {
     "type": "git",
@@ -22,11 +23,17 @@
   "dependencies": {
     "@altananetwork/sdk": "1.2.0",
     "@celo/attribution-tags": "0.7.0",
+    "@hono/node-server": "2.1.11",
+    "@x402/evm": "2.32.0",
+    "@x402/fetch": "2.32.0",
+    "hono": "4.13.23",
     "viem": "2.58.8"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
     "tsx": "4.20.6",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
   }
 }
