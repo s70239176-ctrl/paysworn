@@ -18,6 +18,9 @@ export interface FxQuote {
   deadline: number;
   venue: "mock" | "textile";
   ref: string;
+  /** Textile only: report the fill with these (POST /rfq/{id}/submit). */
+  rfqId?: string;
+  claimToken?: string;
 }
 
 export interface FxVenue {

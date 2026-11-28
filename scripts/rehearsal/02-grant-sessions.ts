@@ -5,7 +5,8 @@
 // Keys are generated here, stored ONLY in .env; the serialized (key-free) sessions go to the state file.
 // Idempotent. Run: PAYSWORN_NETWORK=testnet npx tsx --env-file=.env scripts/rehearsal/02-grant-sessions.ts
 import { NATIVE_TOKEN, signerFromPrivateKey } from "@altananetwork/sdk";
-import { parseEther, type Hex } from "viem";
+import { parseEther, parseUnits, type Hex } from "viem";
+import { resources } from "../../src/resources.js";
 import { generatePrivateKey } from "viem/accounts";
 import { activeNetwork } from "../../src/config.js";
 import { assertTagged, txUrl } from "../../src/chain.js";
@@ -13,21 +14,22 @@ import { payerWallet, saveSession, sessionPermissions, type SessionPolicy } from
 import { loadState, saveState, storeSecret } from "../../src/state.js";
 
 const net = activeNetwork();
-if (net.name !== "testnet") throw new Error("rehearsal runs on testnet");
 const st = loadState(net);
-const d = st.deployments;
+const res = resources(net, st);
 const { client, signer, wallet } = await payerWallet(net);
-const expiry = Math.floor(Date.now() / 1000) + 7 * 86400;
+const env = (k: string, d: string) => process.env[k]?.trim() || d;
+const expiry = Math.floor(Date.now() / 1000) + Number(env("PAYSWORN_DAYS", "7")) * 86400;
+const period = env("PAYSWORN_CAP_PERIOD", "day") as "day" | "week" | "month";
 
 const policies: Record<"converter" | "payer", SessionPolicy> = {
   converter: {
-    call: { to: d.mockReactor!, signature: "fill((address,address,address,uint256,uint256,uint256,uint256),bytes)" },
-    spend: { token: d.tUSD!, limit: 5n * 10n ** 6n, period: "day" },
+    call: { to: res.reactor, signature: res.swapSignature },
+    spend: { token: res.dollar.address, limit: parseUnits(env("PAYSWORN_CONVERT_CAP", "5"), res.dollar.decimals), period },
     expiry,
   },
   payer: {
-    call: { to: d.payeeLock!, signature: "pay(uint256)" },
-    spend: { token: d.tNGN!, limit: 5_000n * 10n ** 6n, period: "day" },
+    call: { to: res.payeeLock, signature: "pay(uint256)" },
+    spend: { token: res.local.address, limit: parseUnits(env("PAYSWORN_PAY_CAP", env("PAYSWORN_AMOUNT", "5000")), res.local.decimals), period },
     expiry,
   },
 };
@@ -35,7 +37,7 @@ const policies: Record<"converter" | "payer", SessionPolicy> = {
 st.sessions ??= {};
 for (const role of ["converter", "payer"] as const) {
   if (st.sessions[role]) { console.log(`${role}: already granted`); continue; }
-  const envName = `TESTNET_${role.toUpperCase()}_SESSION_KEY`;
+  const envName = `${net.name === "testnet" ? "TESTNET_" : ""}${role.toUpperCase()}_SESSION_KEY`;
   storeSecret(envName, generatePrivateKey());
   const sessionSigner = signerFromPrivateKey(process.env[envName] as Hex);
   const res = await client.grantSession({
