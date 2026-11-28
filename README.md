@@ -1,16 +1,124 @@
 # Paysworn
 
-Paysworn pays the people you owe exact pesos, rupiah or naira, on time, at the best Textile price inside the pay window. The money stays in your own dollar wallet. Each payment runs under a mandate the payee can check onchain, with agent keys that can't pay anyone else.
+**Paysworn pays the people you owe exact pesos, rupiah or naira, on time, at the best Textile price inside the pay window.** The money stays in your own dollar wallet. Each payment runs under a mandate the payee can check onchain, with agent keys that can't pay anyone else.
 
-Built on Celo mainnet for the **Agents Open for Business** hackathon, entered in two tracks: Stablecoin Corridors (Textile FX) and Altana Smart Agentic Wallets.
+Paysworn is built on Celo for the **Agents Open for Business** hackathon and enters two tracks: **Stablecoin Corridors (Textile FX)** and **Altana Smart Agentic Wallets**.
 
-> Work in progress. A full README with reproducible steps, transaction hashes and the demo will follow.
+> **Status (28 Nov 2026):** the full loop runs end to end on **Celo Sepolia**, with every step evidenced onchain (see [`docs/REHEARSAL.md`](docs/REHEARSAL.md)). The **Textile mainnet integration** is built and checked against the live API without spending funds. The **mainnet run** is next ([`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md)). This README is updated as mainnet evidence lands.
 
-## Setup
+---
 
-```bash
-cp .env.example .env   # then add your Textile live key; .env is gitignored
-node --env-file=.env scripts/check-textile-key.mjs
+## The problem
+
+Paying someone in another currency every week or month (a parent's upkeep, an assistant's wage, a landlord, a contractor) means stacked fees and a manual trade each time. Across Sub-Saharan Africa, sending $200 costs **8.78% on average** (World Bank, Remittance Prices Worldwide, Q1 2025). On Celo, Textile FX converts USD₮ to local stablecoins at a **2 bps** fee. What's missing is a way to hand that recurring job to an agent **without handing it your money**.
+
+## What Paysworn does
+
+1. **You keep your dollars in your own wallet.** It's an Altana smart wallet (EIP-7702), so your existing address becomes the account.
+2. **You set a pact:** pay this person exactly this much local currency, at most this often, until this date. The pact lives onchain in **PayeeLock**.
+3. **You grant two narrow agent keys:**
+   - **Converter** may only fill Textile FX quotes (`executeBatch` on Textile's reactor), within an onchain daily cap on USD₮.
+   - **Payer** may only call `PayeeLock.pay(pactId)`, within an onchain daily cap on the local token.
+4. **The agent runs each cycle.** It checks whether the pact is due, converts **only the shortfall** with an exact-output Textile quote, and pays. Before spending, it checks every limit (caps, budgets, balance, quote expiry). If one fails, it stops and says why instead of sending a transaction that would fail.
+5. **The payee can verify the mandate.** The [proof page](web/index.html) reads the pact, the agent keys, what each key may call, its remaining cap, the approved budget and the payment history, all straight from the chain.
+6. **You can stop it in one transaction.** Revoking the Payer key stops payments, and the Converter keeps working, because the duties are split.
+
+```mermaid
+flowchart LR
+  subgraph W["Payer's own wallet (Altana, EIP-7702)"]
+    USDT[USD₮] --> LOCAL[cNGN / IDRX / wARS / wBRL]
+  end
+  C["Converter key<br/>only: Textile executeBatch<br/>cap: USD₮/day"] -- exact-output RFQ --> R["Textile FX reactor"]
+  R -- swaps --> W
+  P["Payer key<br/>only: PayeeLock.pay(pactId)<br/>cap: local/day"] --> L["PayeeLock<br/>fixed payee · amount · interval · expiry"]
+  L -- pulls from W, pays --> Y["Payee"]
+  Y -. reads chain .-> PP["Proof page (no backend)"]
 ```
 
-Every transaction carries the attribution tag `celo_5dd113c1f89b` (ERC-8021).
+## Why this needs both sponsors
+
+- **Textile FX** gives an exact-output RFQ (`buyAmount` set to the exact amount owed), maker-signed and bound to the payer's own wallet as taker. With a live partner key, no wallet signature is needed per quote, so the taker can be a smart wallet.
+- **Altana** gives standing authority that's narrow, capped, expiring, revocable and **readable onchain**. Paysworn uses both halves of "permissions you can prove": the chain enforces the limits, and the payee can read them.
+
+## Security model, tested onchain
+
+Every attack below was run against the live Celo Sepolia deployment. Details and transaction links are in [`docs/REHEARSAL.md`](docs/REHEARSAL.md).
+
+| Attempt | Result |
+|---|---|
+| Leaked Payer key calls `transfer(attacker)` | Stopped: `call_not_permitted` |
+| Leaked Payer key calls `approve(attacker, max)` | Stopped: `call_not_permitted` |
+| Converter key calls `PayeeLock.pay` (wrong role) | Stopped: `call_not_permitted` |
+| Converter key converts past its daily cap | Stopped: the account's own `ExceededSpendLimit` |
+| Payer key keeps acting after a revoke | Stopped: the key is no longer held by the account |
+| Attacker balance after all attempts | **0** |
+
+Design choices behind this:
+- **Sessions never hold `approve`.** The owner sets bounded allowances, which also act as lifetime caps, and revoking a session can't leave a stray allowance behind.
+- **PayeeLock fixes the payee.** Altana allowlists restrict which contract and function a key may call, but not the arguments. PayeeLock closes that gap: the Payer key can only ever pay the right person the right amount, on schedule.
+- **Two independent caps on every conversion.** We verified that the Altana account counts tokens an allowlisted contract pulls (the reactor's `transferFrom`) against the session's spend cap, and the owner's allowance bounds it too.
+- **The Textile venue refuses any quote that doesn't match what the Converter key may do:** a different target, spender, selector, value, chain or taker, a short output, or too little time before expiry.
+
+## Hackathon requirements
+
+| Requirement | Status |
+|---|---|
+| ERC-8004 identity | ✅ Testnet agent **#1207** ([tx](https://celo-sepolia.blockscout.com/tx/0xaa93b09cb4452d96a6b792f60459875896f011cef7c85c3c665a29bc0a1cf046)) · ⏳ mainnet registration |
+| Attribution tag `celo_5dd113c1f89b` on every tx | ✅ Built in where clients are created. Verified with `verifyTx` on plain txs, contract creations and Altana relay intents (`altana,celo_5dd113c1f89b`) |
+| **Corridors:** tagged Textile FX conversion in a listed corridor, in the product flow | ✅ Mainnet venue built and live-checked (exact-output previews on cNGN, IDRX, wARS, wBRL; firm-quote path) · ⏳ first mainnet conversion |
+| **Corridors:** local stablecoin reaches a recipient outside the team | ⏳ Mainnet, with a named payee |
+| **Altana:** agent acts from an Altana wallet on Celo mainnet | ✅ Testnet · ⏳ mainnet |
+| **Altana:** session key with spend cap, allowlist and expiry, shown in demo | ✅ Two sessions, each with all three |
+| **Altana:** revoke tx and the agent being stopped | ✅ [revoke](https://celo-sepolia.blockscout.com/tx/0xc5f9d5442379550c9ef4aae6bcac8fc49c994cc2c0919a841f8453f36f6e2d16), Payer key refused, Converter unaffected |
+
+## Named user
+
+*To be completed with a real, consenting payer and payee once the mainnet run starts: who they are, the job, and what it saves them in time and money. Nothing here will be invented.*
+
+## Try it
+
+**Testnet (Celo Sepolia)** needs Node 22+, Foundry and a `.env` copied from `.env.example`:
+
+```bash
+npm install
+cd contracts && forge install foundry-rs/forge-std --no-git && forge test && forge build && cd ..
+node scripts/gen-wallets.mjs --testnet          # testnet keys, written only to .env
+node --env-file=.env scripts/claim-sepolia.mjs 2 # needs CELO_FAUCET_API_KEY (faucet.celo.org/keys)
+export PAYSWORN_NETWORK=testnet
+npx tsx --env-file=.env scripts/tag-smoke.ts
+npx tsx --env-file=.env scripts/register-agent.ts
+npx tsx --env-file=.env scripts/deploy-testnet.ts
+npx tsx --env-file=.env scripts/rehearsal/01-setup.ts
+npx tsx --env-file=.env scripts/rehearsal/02-grant-sessions.ts
+npx tsx --env-file=.env scripts/rehearsal/03-cycle.ts
+npx tsx --env-file=.env scripts/rehearsal/04-redteam.ts
+npx tsx --env-file=.env scripts/rehearsal/05-revoke.ts
+```
+
+**Proof page:** serve the repo root (for example `python -m http.server`) and open `/web/?net=testnet&pact=0`. It's static, with no backend, and deploys as-is to Vercel (see `vercel.json`).
+
+**Mainnet:** follow [`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md).
+
+## Repo layout
+
+```
+contracts/   PayeeLock (+ testnet-only mocks), Foundry tests: 17 passing incl. fuzzing
+src/         config, tagged clients, Altana sessions, Textile venue, agent cycle
+scripts/     identity, deploys, rehearsal steps 01–06, live Textile check
+web/         payee proof page (static, reads chain only)
+agent/       ERC-8004 registration file and logo
+docs/        rehearsal evidence, mainnet runbook
+deployments/ addresses and key-free session records
+```
+
+## Findings for sponsors
+
+These came out of building Paysworn and are documented and reproducible in [`docs/REHEARSAL.md`](docs/REHEARSAL.md):
+1. Altana session **grant and revoke transactions don't carry the app's attribution code**, while `execute` intents do.
+2. A **plain CELO transfer that carries an ERC-8021 suffix reverts** once a wallet is an Altana (EIP-7702) account (`0x3c10b94e`). Apps that tag every transaction can't fund Altana wallets with native CELO.
+3. viem's **`deployContract` bypasses `withAttribution`**, so creation transactions go out untagged unless they're sent via `sendTransaction`.
+4. Every Altana session also receives an **"any function" permission on `0xcb5c…62b9`**, added by the relay. Its purpose isn't documented in the SDK; to be confirmed with Altana.
+
+---
+
+Secrets (wallet keys, session keys, API keys) live only in a local `.env` and are never committed.

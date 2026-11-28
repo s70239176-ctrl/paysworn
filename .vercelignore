@@ -1,0 +1,11 @@
+# Only the static proof page and its assets are served; keep everything else out of the deployment.
+.env
+.env.*
+node_modules
+contracts
+scripts
+src
+deployments
+docs
+*.ts
+package-lock.json
