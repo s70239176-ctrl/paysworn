@@ -43,6 +43,8 @@ export interface AgentContext {
   payerKeyHash: Hex;
   /** When Paysworn started managing this pact (the first payment is due from here). */
   startAt: number;
+  /** False once the owner has revoked the Converter key: the agent may still pay from local balance. */
+  converterActive?: boolean;
   log?: (msg: string) => void;
 }
 
@@ -153,7 +155,9 @@ export async function tick(ctx: AgentContext, policy: Policy, observations: Obse
   const decision = decide(pact, policy, snap, observations);
   const out: TickResult = { decision, snapshot: snap, pact, observedRate: snap.quote?.rate };
   try {
-    if (decision.action === "convert") {
+    if (decision.action === "convert" && ctx.converterActive === false) {
+      out.error = "the owner revoked the Converter key, so the agent can't buy local currency; pay from existing balance only";
+    } else if (decision.action === "convert") {
       out.converted = await convert(ctx, shortfall, snap);
       out.paidTx = await pay(ctx); // the cap/budget checks that allowed conversion also cover this payment
     } else if (decision.action === "pay") {

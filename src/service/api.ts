@@ -1,0 +1,221 @@
+// Paysworn agent-service HTTP API (Hono).
+//
+//   GET  /api/v1/health                         liveness + active pact count
+//   GET  /api/v1/config                         per-network contracts, currencies, session-policy shape
+//   GET  /api/v1/rates?network&local&amount     live Textile price for an exact local amount + market reference
+//   POST /api/v1/sessions/prepare               agent generates the two session keys; ONLY public keys leave
+//   POST /api/v1/pacts/register                 one-time token + onchain verification ⇒ the agent takes over
+//   GET  /api/v1/pacts/:network/:pactId         status, policy, next check, events, receipts
+//   POST /api/v1/testnet/fund                   testnet only: test dollars + gas for a new wallet
+//
+// Trust model: the browser is never trusted. Registration needs the one-time token returned by prepare
+// (only the browser that prepared knows it) AND verifyRegistration() must prove from the chain that the
+// owner granted exactly our keys with the right limits. Private keys are generated here, stored sealed,
+// and never sent anywhere.
+import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
+import { getAddress, isAddress, parseEther, parseAbi, parseUnits, type Address, type Hex } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { keyHashForSessionOrKey, type SerializedSession } from "@altananetwork/sdk";
+import { NETWORKS, type NetworkName } from "../config.js";
+import { plainWalletClient, publicClient, taggedWalletClient } from "../chain.js";
+import { loadSession } from "../altana.js";
+import { resources, supportedLocals } from "../resources.js";
+import { toRate } from "../agent.js";
+import { LOCAL_TO_FIAT, referenceRates } from "../refrate.js";
+import { EXPLORE_FRACTION, type Policy } from "../engine.js";
+import type { PayswornState } from "../state.js";
+import { newToken, open, seal, hashToken } from "./crypto.js";
+import { parsePolicy, type Store } from "./db.js";
+import { sealedBinding } from "./scheduler.js";
+import { verifyRegistration } from "./verify.js";
+
+export interface ApiDeps {
+  store: Store;
+  masterKey: Buffer;
+  networks: NetworkName[];
+  state: (net: NetworkName) => PayswornState;
+  allowedOrigins: string[];
+  proofBaseUrl: string;
+  log: (level: "info" | "warn" | "error", msg: string, data?: Record<string, unknown>) => void;
+}
+
+class HttpError extends Error { constructor(readonly status: 400 | 403 | 404 | 409 | 422 | 429 | 503, msg: string, readonly details?: unknown) { super(msg); } }
+
+/** Sliding-window limiter, per key (IP or wallet). In-memory: one service instance. */
+function limiter(max: number, windowS: number) {
+  const hits = new Map<string, number[]>();
+  return (key: string) => {
+    const now = Date.now() / 1000;
+    const arr = (hits.get(key) ?? []).filter((t) => now - t < windowS);
+    if (arr.length >= max) throw new HttpError(429, "too many requests; slow down");
+    arr.push(now); hits.set(key, arr);
+  };
+}
+
+const ip = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "local";
+const addr = (v: unknown, name: string): Address => { if (typeof v !== "string" || !isAddress(v)) throw new HttpError(400, `${name} must be an address`); return getAddress(v); };
+const num = (v: unknown, name: string, min: number, max: number, optional = false): number | undefined => {
+  if (v === undefined || v === null || v === "") { if (optional) return undefined; throw new HttpError(400, `${name} is required`); }
+  const n = Number(v); if (!Number.isFinite(n) || n < min || n > max) throw new HttpError(400, `${name} must be between ${min} and ${max}`); return n;
+};
+
+export function buildApi(d: ApiDeps) {
+  const app = new Hono();
+  const prepLimit = limiter(10, 60), fundIpLimit = limiter(3, 3600), fundWalletLimit = limiter(1, 86_400), ratesLimit = limiter(60, 60);
+  app.use("/api/*", cors({ origin: (o) => (d.allowedOrigins.includes(o) ? o : null), allowMethods: ["GET", "POST"], maxAge: 600 }));
+  app.onError((e, c) => {
+    if (e instanceof HttpError) return c.json({ error: e.message, details: e.details }, e.status);
+    d.log("error", "unhandled API error", { error: String(e), path: c.req.path });
+    return c.json({ error: "internal error" }, 500);
+  });
+  const netOf = (v: unknown): NetworkName => { if (typeof v !== "string" || !d.networks.includes(v as NetworkName)) throw new HttpError(400, `network must be one of ${d.networks.join(", ")}`); return v as NetworkName; };
+
+  app.get("/api/v1/health", (c) => c.json({ ok: true, networks: d.networks, activePacts: d.store.activeCount() }));
+
+  app.get("/api/v1/config", (c) => {
+    const out: Record<string, unknown> = {};
+    for (const name of d.networks) {
+      const net = NETWORKS[name], st = d.state(name);
+      try {
+        const locals = supportedLocals(net).map((sym) => { const r = resources(net, st, sym); return { symbol: sym, address: r.local.address, decimals: r.local.decimals }; });
+        const r = resources(net, st, locals[0]!.symbol);
+        out[name] = {
+          chainId: net.chain.id, rpcUrl: net.rpcUrl, explorer: net.explorer, payeeLock: r.payeeLock, reactor: r.reactor, swapSignature: r.swapSignature,
+          dollar: r.dollar, locals, approveNeedsReset: r.approveNeedsReset,
+          policyDefaults: { windowSeconds: name === "testnet" ? 120 : 6 * 3600, exploreFraction: EXPLORE_FRACTION },
+          sessionFeeCapCelo: "0.5", proofUrl: `${d.proofBaseUrl}?net=${name}&lock=${r.payeeLock}`,
+        };
+      } catch (e) { out[name] = { unavailable: String((e as Error).message) }; }
+    }
+    return c.json(out);
+  });
+
+  app.get("/api/v1/rates", async (c) => {
+    ratesLimit(ip(c));
+    const name = netOf(c.req.query("network"));
+    const net = NETWORKS[name];
+    const local = c.req.query("local") ?? supportedLocals(net)[0]!;
+    if (!supportedLocals(net).includes(local)) throw new HttpError(400, `local must be one of ${supportedLocals(net).join(", ")}`);
+    const res = resources(net, d.state(name), local);
+    const amount = num(c.req.query("amount"), "amount", 0.000001, 1e12)!;
+    const amountOut = parseUnits(String(amount), res.local.decimals);
+    const pv = await res.venue.preview({ sellToken: res.dollar.address, buyToken: res.local.address, amountOut });
+    if (!pv) throw new HttpError(503, "no live price right now (no makers online for this size)");
+    const rate = toRate(amountOut, res.local.decimals, pv.dollarsNeeded);
+    const ref = await referenceRates().catch(() => undefined);
+    const refRate = ref?.rates[LOCAL_TO_FIAT[local]!];
+    return c.json({ network: name, local, amount, dollarsNeeded: Number(pv.dollarsNeeded) / 1e6, rate,
+      reference: refRate ? { rate: refRate, source: ref!.source, kind: ref!.kind, vsReferencePct: (rate / refRate - 1) * 100 } : null });
+  });
+
+  app.post("/api/v1/sessions/prepare", async (c) => {
+    prepLimit(ip(c));
+    const body = await c.req.json().catch(() => ({}));
+    const network = netOf(body.network);
+    const wallet = addr(body.wallet, "wallet");
+    const keys = { converter: generatePrivateKey(), payer: generatePrivateKey() };
+    const pub = (k: Hex) => { const a = privateKeyToAccount(k); return { publicKey: a.publicKey, address: a.address }; };
+    const { token, hash } = newToken();
+    const now = Math.floor(Date.now() / 1000);
+    d.store.insertPrep({
+      token_hash: hash, network, wallet, created_at: now,
+      converter_pub: pub(keys.converter).publicKey, converter_addr: pub(keys.converter).address, converter_sealed: seal(keys.converter, `${network}:prep:${wallet}:converter`, d.masterKey),
+      payer_pub: pub(keys.payer).publicKey, payer_addr: pub(keys.payer).address, payer_sealed: seal(keys.payer, `${network}:prep:${wallet}:payer`, d.masterKey),
+    });
+    return c.json({ token, expiresInSeconds: 86_400, converter: pub(keys.converter), payer: pub(keys.payer) });
+  });
+
+  app.post("/api/v1/pacts/register", async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    const network = netOf(body.network);
+    const net = NETWORKS[network];
+    if (typeof body.token !== "string") throw new HttpError(400, "token is required");
+    const prep = d.store.getPrep(hashToken(body.token));
+    if (!prep || prep.network !== network) throw new HttpError(403, "unknown or expired registration token");
+    if (prep.used) throw new HttpError(409, "this registration token was already used");
+    const pactId = String(num(body.pactId, "pactId", 0, Number.MAX_SAFE_INTEGER));
+    if (d.store.getPact(network, pactId)) throw new HttpError(409, `pact #${pactId} is already managed by Paysworn`);
+    const wallet = getAddress(prep.wallet);
+    const ser = (s: unknown, role: "converter" | "payer") => {
+      const o = typeof s === "string" ? JSON.parse(s) : s;
+      if (!o || typeof o !== "object") throw new HttpError(400, `${role}Session is required`);
+      const want = role === "converter" ? prep.converter_pub : prep.payer_pub;
+      if ((o as SerializedSession).publicKey?.toLowerCase() !== want.toLowerCase()) throw new HttpError(422, `${role}Session is not for the key Paysworn prepared`);
+      return JSON.stringify(o);
+    };
+    const convJson = ser(body.converterSession, "converter"), payJson = ser(body.payerSession, "payer");
+    const convKey = open(prep.converter_sealed, `${network}:prep:${wallet}:converter`, d.masterKey) as Hex;
+    const payKey = open(prep.payer_sealed, `${network}:prep:${wallet}:payer`, d.masterKey) as Hex;
+    const converter = loadSession(convJson, convKey), payer = loadSession(payJson, payKey);
+
+    // Which currency does the pact pay? Verify it against the chain, not the request.
+    const st = d.state(network);
+    const p = await publicClient(net).readContract({ address: resources(net, st, supportedLocals(net)[0]).payeeLock, abi: parseAbi(["function pact(uint256) view returns ((address payer,address payee,address token,uint128 amountPerPayment,uint32 minInterval,uint64 expiry,uint64 lastPaidAt,uint32 paymentsMade,bool cancelled))"]), functionName: "pact", args: [BigInt(pactId)] }).catch(() => null);
+    if (!p) throw new HttpError(422, `pact #${pactId} does not exist`);
+    const localSymbol = supportedLocals(net).find((s) => resources(net, st, s).local.address.toLowerCase() === p.token.toLowerCase());
+    if (!localSymbol) throw new HttpError(422, `pact pays ${p.token}, which Paysworn does not support on ${network}`);
+    const res = resources(net, st, localSymbol);
+
+    const { problems } = await verifyRegistration({ net, res, wallet, pactId: BigInt(pactId), converter, payer });
+    if (problems.length) throw new HttpError(422, "onchain verification failed", problems);
+
+    const interval = Number(p.minInterval);
+    const policy: Policy = {
+      windowSeconds: num(body.policy?.windowSeconds, "policy.windowSeconds", 0, Math.max(0, interval - 60))!,
+      targetRate: num(body.policy?.targetRate, "policy.targetRate", 0, 1e12, true),
+      floorRate: num(body.policy?.floorRate, "policy.floorRate", 0, 1e12, true),
+    };
+    if (policy.targetRate !== undefined && policy.floorRate !== undefined && policy.targetRate < policy.floorRate) throw new HttpError(400, "targetRate must be ≥ floorRate");
+    const baseline = num(body.baselineCostPct, "baselineCostPct", 0, 50, true);
+    let webhookUrl: string | null = null, webhookSecret: string | undefined;
+    if (body.webhookUrl) {
+      const u = new URL(String(body.webhookUrl));
+      if (u.protocol !== "https:") throw new HttpError(400, "webhookUrl must be https");
+      webhookUrl = u.toString(); webhookSecret = newToken().token;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    d.store.insertPact({
+      network, pact_id: pactId, wallet, local_symbol: localSymbol,
+      converter_session: convJson, payer_session: payJson,
+      converter_sealed: seal(convKey, sealedBinding(network, pactId, "converter"), d.masterKey),
+      payer_sealed: seal(payKey, sealedBinding(network, pactId, "payer"), d.masterKey),
+      policy: JSON.stringify(policy), baseline_pct: baseline ?? null,
+      webhook_url: webhookUrl, webhook_secret_sealed: webhookSecret ? seal(webhookSecret, `${network}:pact:${pactId}:webhook`, d.masterKey) : null,
+      start_at: now, created_at: now, next_check_at: now,
+    });
+    d.store.markPrepUsed(prep.token_hash);
+    d.store.addEvent({ network, pact_id: pactId, t: now, type: "registered", message: `Paysworn now manages this pact (${localSymbol}, pay window ${policy.windowSeconds}s)`,
+      data: JSON.stringify({ converterKey: keyHashForSessionOrKey(converter), payerKey: keyHashForSessionOrKey(payer) }), tx: null });
+    d.log("info", "pact registered", { network, pactId, wallet });
+    return c.json({ ok: true, network, pactId, localSymbol, policy, proofUrl: `${d.proofBaseUrl}?net=${network}&pact=${pactId}&lock=${res.payeeLock}`, webhookSecret });
+  });
+
+  app.get("/api/v1/pacts/:network/:pactId", (c) => {
+    const network = netOf(c.req.param("network"));
+    const row = d.store.getPact(network, c.req.param("pactId"));
+    if (!row) throw new HttpError(404, "Paysworn does not manage this pact");
+    return c.json({
+      network, pactId: row.pact_id, wallet: row.wallet, local: row.local_symbol, status: row.status, statusReason: row.status_reason,
+      policy: parsePolicy(row.policy), baselineCostPct: row.baseline_pct, nextCheckAt: row.next_check_at, lastDecision: row.last_decision,
+      events: d.store.events(network, row.pact_id, 50).map((e) => ({ ...e, data: e.data ? JSON.parse(e.data) : null })),
+      receipts: d.store.receipts(network, row.pact_id).map((r) => ({ t: r.t, convertTx: r.convert_tx, payTx: r.pay_tx, ...JSON.parse(r.receipt) })),
+    });
+  });
+
+  app.post("/api/v1/testnet/fund", async (c) => {
+    if (!d.networks.includes("testnet")) throw new HttpError(404, "testnet is not enabled");
+    const body = await c.req.json().catch(() => ({}));
+    const wallet = addr(body.wallet, "wallet");
+    fundIpLimit(ip(c)); fundWalletLimit(wallet.toLowerCase());
+    const net = NETWORKS.testnet, st = d.state("testnet"), pc = publicClient(net);
+    const mint = parseAbi(["function mint(address,uint256)"]);
+    const minted = await taggedWalletClient(net.keyEnv.operator, net).writeContract({ address: st.deployments.tUSD!, abi: mint, functionName: "mint", args: [wallet, parseUnits("20", 6)] });
+    let gasTx: Hex | undefined;
+    if ((await pc.getBalance({ address: wallet })) < parseEther("1.5"))
+      gasTx = await plainWalletClient(net.keyEnv.operator, net).sendTransaction({ to: wallet, value: parseEther("2") }); // untagged: Altana wallets reject tagged native transfers
+    return c.json({ ok: true, tUSD: 20, celo: gasTx ? 2 : 0, txs: { mint: minted, gas: gasTx ?? null } });
+  });
+
+  return app;
+}

@@ -12,3 +12,9 @@ contracts/out/
 contracts/cache/
 contracts/lib/
 contracts/broadcast/
+
+data/
+*.db
+*.db-wal
+*.db-shm
+*.tmp

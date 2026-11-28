@@ -19,7 +19,18 @@ export interface Resources {
   approveNeedsReset: boolean;
 }
 
-export function resources(net: NetworkConfig, st: PayswornState): Resources {
+/** Supported local currencies on a network (testnet has one: the tNGN stand-in). */
+export function supportedLocals(net: NetworkConfig): string[] {
+  return net.name === "testnet" ? ["tNGN"] : Object.keys(net.locals);
+}
+
+/** Which supported local currency a token address is, if any. */
+export function localSymbolFor(net: NetworkConfig, st: PayswornState, token: string): string | undefined {
+  if (net.name === "testnet") return token.toLowerCase() === st.deployments.tNGN?.toLowerCase() ? "tNGN" : undefined;
+  return Object.entries(net.locals).find(([, v]) => v.address.toLowerCase() === token.toLowerCase())?.[0];
+}
+
+export function resources(net: NetworkConfig, st: PayswornState, localSymbol?: string): Resources {
   const d = st.deployments;
   if (net.name === "testnet") {
     return {
@@ -32,7 +43,7 @@ export function resources(net: NetworkConfig, st: PayswornState): Resources {
       approveNeedsReset: false,
     };
   }
-  const localSym = (process.env.PAYSWORN_LOCAL ?? "cNGN") as LocalCurrency;
+  const localSym = (localSymbol ?? process.env.PAYSWORN_LOCAL ?? "cNGN") as LocalCurrency;
   const local = net.locals[localSym];
   if (!local) throw new Error(`PAYSWORN_LOCAL=${localSym} is not a supported corridor (${Object.keys(net.locals).join(", ")})`);
   if (!d.payeeLock) throw new Error("no mainnet PayeeLock in deployments/mainnet.json — deploy it first");
