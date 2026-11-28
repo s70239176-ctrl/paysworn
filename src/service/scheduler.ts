@@ -30,7 +30,8 @@ export interface SchedulerDeps {
   now?: () => number;
 }
 
-export const sealedBinding = (network: string, pactId: string, role: "converter" | "payer") => `${network}:pact:${pactId}:${role}`;
+export const MAX_SLEEP_S = 600;
+export const sealedBinding =(network: string, pactId: string, role: "converter" | "payer") => `${network}:pact:${pactId}:${role}`;
 const describe = (r: TickResult) => `${r.decision.action}:${r.decision.reason}`;
 
 export class Scheduler {
@@ -139,6 +140,8 @@ export class Scheduler {
       : d.action === "wait" ? Math.max(now + 5, d.until)
       : d.action === "stop" ? (d.until ?? now + 3600)
       : now + tickSeconds(policy);
-    store.schedule(row.network, row.pact_id, next, label, r.error ? row.fail_count + 1 : 0);
+    // Never sleep longer than MAX_SLEEP: a revoke, a cancel or a top-up by the owner is then reflected
+    // within minutes (status page, webhooks), not only when the next payment falls due.
+    store.schedule(row.network, row.pact_id, Math.min(next, now + MAX_SLEEP_S), label, r.error ? row.fail_count + 1 : 0);
   }
 }

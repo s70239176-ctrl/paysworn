@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paysworn — set up a payment pact</title>
+  <meta name="description" content="Pay the people you owe exact local currency, on time, from your own dollar wallet — under limits the chain enforces.">
+  <link rel="icon" href="/paysworn.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <img src="/paysworn.svg" alt="" width="36" height="36">
+      <div>
+        <h1>Paysworn</h1>
+        <p class="muted">Pay the people you owe exact local currency, on time, from your own dollar wallet.</p>
+      </div>
+      <select id="network" aria-label="Network"></select>
+    </header>
+    <ol class="steps" id="steps" aria-label="Progress"></ol>
+    <section id="view" class="card" aria-live="polite"><p class="muted">Loading…</p></section>
+    <p class="foot muted">Your money never leaves your wallet. Paysworn's agent holds two narrow keys you grant and can revoke at any time; every limit is enforced by the chain. <a href="https://github.com/s70239176-ctrl/paysworn" target="_blank" rel="noopener">Source</a></p>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

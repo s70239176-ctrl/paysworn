@@ -2,5 +2,6 @@
   "payeeLock": "0xcaf634eb00cca62f4e6df1c13cbbd550a306e51e",
   "tUSD": "0x0a10f3eeac72d624cf6ef137894f1eeee7345e7b",
   "tNGN": "0x44e734773f3b41ed686a3f99f949485a3d88a513",
-  "mockReactor": "0x6ecca71d5d6b794da9d9b257b47430ad2401edd9"
+  "mockReactor": "0x6ecca71d5d6b794da9d9b257b47430ad2401edd9",
+  "payeeLockBlock": "42536645"
 }

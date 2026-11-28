@@ -46,6 +46,11 @@ describe("stops and waits before the window", () => {
 });
 
 describe("limits are checked before anything is sent", () => {
+  it("stops (and re-checks within the hour) when the wallet is low on CELO for fees", () => {
+    const d = decide(pact(), policy(), snap({ feeBalance: 10n, minFeeBalance: 100n }), []);
+    expect(d).toMatchObject({ action: "stop", until: T0 + 3600 });
+    expect(decide(pact(), policy(), snap({ feeBalance: 100n, minFeeBalance: 100n, localBalance: NGN(5_000) }), []).action).toBe("pay");
+  });
   it("stops when the owner's payment budget is used up", () => {
     expect(decide(pact(), policy(), snap({ budgetLeft: NGN(4_999) }), []).action).toBe("stop");
   });

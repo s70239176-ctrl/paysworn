@@ -5,7 +5,10 @@
   "main": "index.js",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p . && tsc -p app",
+    "build:site": "node scripts/build-site.mjs",
+    "app:dev": "vite app",
+    "service": "node --env-file=.env --no-warnings --import tsx src/service/main.ts"
   },
   "repository": {
     "type": "git",

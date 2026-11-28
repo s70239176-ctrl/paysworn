@@ -53,6 +53,14 @@ function limiter(max: number, windowS: number) {
   };
 }
 
+/** Serialises async jobs (one operator nonce lane). A failed job doesn't block the next. */
+let operatorTail: Promise<unknown> = Promise.resolve();
+function operatorQueue<T>(job: () => Promise<T>): Promise<T> {
+  const run = operatorTail.then(job, job);
+  operatorTail = run.catch(() => undefined);
+  return run;
+}
+
 const ip = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "local";
 const addr = (v: unknown, name: string): Address => { if (typeof v !== "string" || !isAddress(v)) throw new HttpError(400, `${name} must be an address`); return getAddress(v); };
 const num = (v: unknown, name: string, min: number, max: number, optional = false): number | undefined => {
@@ -210,11 +218,21 @@ export function buildApi(d: ApiDeps) {
     fundIpLimit(ip(c)); fundWalletLimit(wallet.toLowerCase());
     const net = NETWORKS.testnet, st = d.state("testnet"), pc = publicClient(net);
     const mint = parseAbi(["function mint(address,uint256)"]);
-    const minted = await taggedWalletClient(net.keyEnv.operator, net).writeContract({ address: st.deployments.tUSD!, abi: mint, functionName: "mint", args: [wallet, parseUnits("20", 6)] });
-    let gasTx: Hex | undefined;
-    if ((await pc.getBalance({ address: wallet })) < parseEther("1.5"))
-      gasTx = await plainWalletClient(net.keyEnv.operator, net).sendTransaction({ to: wallet, value: parseEther("2") }); // untagged: Altana wallets reject tagged native transfers
-    return c.json({ ok: true, tUSD: 20, celo: gasTx ? 2 : 0, txs: { mint: minted, gas: gasTx ?? null } });
+    // The operator has ONE nonce lane: every operator tx goes through `operatorQueue`, one at a time, each
+    // with an explicit pending nonce and awaited to its receipt (fixes "nonce too low" between two clients).
+    const out = await operatorQueue(async () => {
+      const tagged = taggedWalletClient(net.keyEnv.operator, net), plain = plainWalletClient(net.keyEnv.operator, net);
+      const nonce = () => pc.getTransactionCount({ address: tagged.account.address, blockTag: "pending" });
+      const minted = await tagged.writeContract({ address: st.deployments.tUSD!, abi: mint, functionName: "mint", args: [wallet, parseUnits("20", 6)], nonce: await nonce() });
+      await pc.waitForTransactionReceipt({ hash: minted });
+      let gas: Hex | undefined;
+      if ((await pc.getBalance({ address: wallet })) < parseEther("1.5")) {
+        gas = await plain.sendTransaction({ to: wallet, value: parseEther("2"), nonce: await nonce() }); // untagged: Altana wallets reject tagged native transfers
+        await pc.waitForTransactionReceipt({ hash: gas });
+      }
+      return { minted, gas };
+    });
+    return c.json({ ok: true, tUSD: 20, celo: out.gas ? 2 : 0, txs: { mint: out.minted, gas: out.gas ?? null } });
   });
 
   return app;

@@ -1,11 +1,13 @@
-# Only the static proof page and its assets are served; keep everything else out of the deployment.
+# Secrets and local state never leave this machine. Only dist/ (built on Vercel) is served.
 .env
 .env.*
+data
+*.db
+*.db-wal
+*.db-shm
 node_modules
-contracts
-scripts
-src
-deployments
-docs
-*.ts
-package-lock.json
+dist
+contracts/out
+contracts/cache
+contracts/lib
+contracts/broadcast

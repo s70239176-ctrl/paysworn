@@ -118,6 +118,16 @@ const NETS = {
 const KNOWN = {}; // filled with named contracts (PayeeLock, reactor) once known
 const PERIODS = ["minute", "hour", "day", "week", "month", "year"];
 
+// Deployed addresses come from networks.json (generated at build time from deployments/*.json), so
+// publishing the mainnet contract needs no code change. The inline values above are the fallback.
+try {
+  const deployed = await (await fetch("./networks.json", { cache: "no-store" })).json();
+  for (const n of ["testnet", "mainnet"]) {
+    if (deployed[n]?.payeeLock) NETS[n].lock = deployed[n].payeeLock;
+    if (deployed[n]?.fromBlock) NETS[n].fromBlock = BigInt(deployed[n].fromBlock);
+  }
+} catch { /* fall back to the inline defaults */ }
+
 const q = new URLSearchParams(location.search);
 const netName = q.get("net") === "mainnet" ? "mainnet" : "testnet";
 const NET = NETS[netName];

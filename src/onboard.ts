@@ -44,17 +44,21 @@ export function plan(net: NetworkInfo, p: PactParams, nowS = Math.floor(Date.now
   const expiry = nowS + p.durationDays * 86_400;
   const { period, paymentsPerPeriod } = capPeriodFor(p.intervalSeconds);
   const headroom = (x: bigint) => (x * 110n) / 100n; // rates move; +10%
+  const min = (a: bigint, b: bigint) => (a < b ? a : b);
+  const payBudget = p.amountPerPayment * BigInt(p.payments);
+  const convertBudget = headroom(p.dollarsPerPaymentEstimate * BigInt(p.payments));
   return {
     expiry,
-    payBudget: p.amountPerPayment * BigInt(p.payments),
-    convertBudget: headroom(p.dollarsPerPaymentEstimate * BigInt(p.payments)),
+    payBudget,
+    convertBudget,
+    // A key is never allowed more per period than the pact could spend in its whole life.
     converter: {
       calls: [{ to: net.reactor, signature: net.swapSignature }],
-      spend: [{ token: net.dollar.address, limit: headroom(p.dollarsPerPaymentEstimate * paymentsPerPeriod), period }],
+      spend: [{ token: net.dollar.address, limit: min(headroom(p.dollarsPerPaymentEstimate * paymentsPerPeriod), convertBudget), period }],
     },
     payer: {
       calls: [{ to: net.payeeLock, signature: "pay(uint256)" }],
-      spend: [{ token: p.local.address, limit: p.amountPerPayment * paymentsPerPeriod, period }],
+      spend: [{ token: p.local.address, limit: min(p.amountPerPayment * paymentsPerPeriod, payBudget), period }],
     },
     period,
   };

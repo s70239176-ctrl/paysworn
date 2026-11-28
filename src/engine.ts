@@ -47,6 +47,9 @@ export interface Snapshot {
   converterCapResetAt: number | null;
   /** Live indicative quote for the current shortfall (absent if the venue had none). */
   quote?: { rate: number; dollarsNeeded: bigint };
+  /** Native CELO the wallet holds for relay fees, and the minimum the agent wants before acting. */
+  feeBalance?: bigint;
+  minFeeBalance?: bigint;
 }
 
 export interface Observation {
@@ -91,6 +94,8 @@ export function decide(p: PactView, policy: Policy, s: Snapshot, observations: O
   if (!s.payableNow) return { action: "wait", phase: "not-due", until: s.now + 60, reason: "PayeeLock does not allow a payment yet" };
 
   // Limits that must hold before anything is sent.
+  if (s.feeBalance !== undefined && s.minFeeBalance !== undefined && s.feeBalance < s.minFeeBalance)
+    return { action: "stop", until: s.now + 3600, reason: "the wallet is low on CELO for network fees — the payer must add a little CELO" };
   if (s.budgetLeft < owed) return { action: "stop", reason: "the payer's approved payment budget is used up — the payer must approve more" };
   if (s.payerCapLeft !== null && s.payerCapLeft < owed)
     return { action: "wait", phase: "limits", until: s.payerCapResetAt ?? s.now + 3600, reason: "the Payer key's spending limit for this period is used up; it resets then" };

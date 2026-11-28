@@ -45,6 +45,8 @@ export interface AgentContext {
   startAt: number;
   /** False once the owner has revoked the Converter key: the agent may still pay from local balance. */
   converterActive?: boolean;
+  /** Minimum native CELO before acting (relay fees). Default: 0.1 on testnet, 0.05 on mainnet. */
+  minFeeBalance?: bigint;
   log?: (msg: string) => void;
 }
 
@@ -86,7 +88,8 @@ export async function snapshot(ctx: AgentContext) {
   if (p.payer.toLowerCase() !== wallet.toLowerCase()) throw new Error(`pact #${pactId} belongs to ${p.payer}, not ${wallet}`);
   if (p.token.toLowerCase() !== res.local.address.toLowerCase()) throw new Error(`pact #${pactId} pays ${p.token}, not ${res.local.symbol}`);
   const now = Number(block.timestamp);
-  const [localBalance, budgetLeft, dollarBalance, conversionBudgetLeft, payCap, convCap] = await Promise.all([
+  const [feeBalance, localBalance, budgetLeft, dollarBalance, conversionBudgetLeft, payCap, convCap] = await Promise.all([
+    pc.getBalance({ address: wallet }),
     pc.readContract({ address: res.local.address, abi: erc20Abi, functionName: "balanceOf", args: [wallet] }),
     pc.readContract({ address: res.local.address, abi: erc20Abi, functionName: "allowance", args: [wallet, res.payeeLock] }),
     pc.readContract({ address: res.dollar.address, abi: erc20Abi, functionName: "balanceOf", args: [wallet] }),
@@ -107,6 +110,7 @@ export async function snapshot(ctx: AgentContext) {
   const snap: Snapshot = {
     now, payableNow, localBalance, budgetLeft, payerCapLeft: payCap.left, payerCapResetAt: payCap.resetAt,
     dollarBalance, conversionBudgetLeft, converterCapLeft: convCap.left, converterCapResetAt: convCap.resetAt, quote,
+    feeBalance, minFeeBalance: ctx.minFeeBalance ?? (net.name === "testnet" ? 10n ** 17n : 5n * 10n ** 16n),
   };
   return { pact, snap, shortfall };
 }
