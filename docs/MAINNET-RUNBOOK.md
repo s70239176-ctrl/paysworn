@@ -5,9 +5,9 @@ These are the same scripts the Celo Sepolia rehearsal ran (see `REHEARSAL.md`), 
 ## 0. Prerequisites
 
 1. `.env` must hold `TEXTILE_API_KEY` (a live key, already verified), `OPERATOR_PRIVATE_KEY` and `ALTANA_ADMIN_PRIVATE_KEY`.
-2. Fund the **operator** (`0x2E87201e83796863Ee3e68700e2c3207C18cd69D`) with about 1 CELO. That covers gas for the ERC-8004 registration and the PayeeLock deployment.
+2. Fund the **operator** (`0x2E87201e83796863Ee3e68700e2c3207C18cd69D`) with about 0.5 CELO, or about 1 USD₮ to pay gas through Celo fee abstraction. That covers the ERC-8004 registration (~0.04 CELO) and the PayeeLock deployment (~0.2 CELO). Re-check with `npx tsx --env-file=.env scripts/mainnet-budget.ts`.
 3. Fund the **team demo Altana wallet** (`0xEE7B38a0e573012064fBd5d6Ab311aE63cAF4ACB`) from your own wallet:
-   - about 2 CELO, for 3 Keystore registrations at $0.50 each plus relay fees;
+   - about 30 CELO (≈ $1.75 at $0.058/CELO, 1 Dec 2026): 3 Keystore registrations at $0.50 each (8.59 CELO each, and the relay wants 110% of one on hand), relay fees, and a reserve so the owner can always afford the revoke;
    - about $3 of USD₮.
    - Send plain transfers. A tagged native transfer reverts once the wallet is delegated.
 4. Build the contracts: `cd contracts && forge build && cd ..`
@@ -21,7 +21,7 @@ $env:PAYSWORN_NETWORK="mainnet"; npx tsx --env-file=.env scripts/register-agent.
 $env:PAYSWORN_NETWORK="mainnet"; npx tsx --env-file=.env scripts/deploy-payeelock.ts
 ```
 
-Then put the mainnet PayeeLock address and its deployment block into `web/index.html` (`NETS.mainnet`).
+`deploy-payeelock.ts` writes the address and deployment block to `deployments/mainnet.json`; the proof page compiles them in, so run `npm run build:site` (or let Vercel rebuild) and it reads mainnet.
 
 ## 2. Owner setup, sessions, first cycle ($1-scale live test)
 

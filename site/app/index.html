@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set up a pact · Paysworn</title>
+  <meta name="description" content="Pay the people you owe exact local currency, on time, from your own dollar wallet, under limits the chain enforces.">
+  <meta name="theme-color" content="#0f2a1d">
+  <link rel="icon" href="/paysworn.svg" type="image/svg+xml">
+  <script>try{var t=localStorage.getItem("paysworn:theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+  <main class="wrap app-shell" id="main">
+    <div class="app-grid">
+      <section class="flow" aria-labelledby="view-title">
+        <ol class="stepper" id="steps" aria-label="Progress"></ol>
+        <div id="view" class="card card-pad view" aria-live="polite">
+          <span class="skeleton" style="height:34px;width:48%"></span>
+          <span class="skeleton" style="height:18px;width:86%;margin-top:18px"></span>
+          <span class="skeleton" style="height:18px;width:72%;margin-top:10px"></span>
+          <span class="skeleton" style="height:96px;margin-top:24px"></span>
+        </div>
+      </section>
+      <aside class="summary" id="summary" aria-label="Your pact"></aside>
+    </div>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

@@ -45,11 +45,13 @@ class HttpError extends Error { constructor(readonly status: 400 | 403 | 404 | 4
 /** Sliding-window limiter, per key (IP or wallet). In-memory: one service instance. */
 function limiter(max: number, windowS: number) {
   const hits = new Map<string, number[]>();
+  /** Counts a hit; the returned function gives it back (used when the request failed on our side). */
   return (key: string) => {
     const now = Date.now() / 1000;
     const arr = (hits.get(key) ?? []).filter((t) => now - t < windowS);
     if (arr.length >= max) throw new HttpError(429, "too many requests; slow down");
     arr.push(now); hits.set(key, arr);
+    return () => { const a = hits.get(key); const i = a?.lastIndexOf(now) ?? -1; if (i >= 0) a!.splice(i, 1); };
   };
 }
 
@@ -70,7 +72,7 @@ const num = (v: unknown, name: string, min: number, max: number, optional = fals
 
 export function buildApi(d: ApiDeps) {
   const app = new Hono();
-  const prepLimit = limiter(10, 60), fundIpLimit = limiter(3, 3600), fundWalletLimit = limiter(1, 86_400), ratesLimit = limiter(60, 60);
+  const prepLimit = limiter(10, 60), fundIpLimit = limiter(3, 3600), fundWalletLimit = limiter(2, 86_400), ratesLimit = limiter(60, 60);
   app.use("/api/*", cors({ origin: (o) => (d.allowedOrigins.includes(o) ? o : null), allowMethods: ["GET", "POST"], maxAge: 600 }));
   app.onError((e, c) => {
     if (e instanceof HttpError) return c.json({ error: e.message, details: e.details }, e.status);
@@ -215,7 +217,8 @@ export function buildApi(d: ApiDeps) {
     if (!d.networks.includes("testnet")) throw new HttpError(404, "testnet is not enabled");
     const body = await c.req.json().catch(() => ({}));
     const wallet = addr(body.wallet, "wallet");
-    fundIpLimit(ip(c)); fundWalletLimit(wallet.toLowerCase());
+    // A failure on our side (operator short of gas, RPC error) gives both hits back, so the user can retry.
+    const releaseIp = fundIpLimit(ip(c)), releaseWallet = fundWalletLimit(wallet.toLowerCase());
     const net = NETWORKS.testnet, st = d.state("testnet"), pc = publicClient(net);
     const mint = parseAbi(["function mint(address,uint256)"]);
     // The operator has ONE nonce lane: every operator tx goes through `operatorQueue`, one at a time, each
@@ -226,13 +229,13 @@ export function buildApi(d: ApiDeps) {
       const minted = await tagged.writeContract({ address: st.deployments.tUSD!, abi: mint, functionName: "mint", args: [wallet, parseUnits("20", 6)], nonce: await nonce() });
       await pc.waitForTransactionReceipt({ hash: minted });
       let gas: Hex | undefined;
-      if ((await pc.getBalance({ address: wallet })) < parseEther("1.5")) {
-        gas = await plain.sendTransaction({ to: wallet, value: parseEther("2"), nonce: await nonce() }); // untagged: Altana wallets reject tagged native transfers
+      if ((await pc.getBalance({ address: wallet })) < parseEther("2.5")) {
+        gas = await plain.sendTransaction({ to: wallet, value: parseEther("3"), nonce: await nonce() }); // untagged: Altana wallets reject tagged native transfers
         await pc.waitForTransactionReceipt({ hash: gas });
       }
       return { minted, gas };
-    });
-    return c.json({ ok: true, tUSD: 20, celo: out.gas ? 2 : 0, txs: { mint: out.minted, gas: out.gas ?? null } });
+    }).catch((e) => { releaseIp(); releaseWallet(); throw e; });
+    return c.json({ ok: true, tUSD: 20, celo: out.gas ? 3 : 0, txs: { mint: out.minted, gas: out.gas ?? null } });
   });
 
   return app;

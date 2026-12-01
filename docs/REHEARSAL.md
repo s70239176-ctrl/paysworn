@@ -40,7 +40,7 @@ The full Paysworn loop runs on Celo Sepolia (chain 11142220) before mainnet. Tex
 - Pact #3 was paid in its pay window: the agent watched rates for 37% of the window, then converted at the best rate seen.
 - Receipt: ₦2,000 for $1.3893, **+5.75% vs the official mid-market rate**, $0.13 saved against a 3.5% baseline.
 
-**Browser app** (`app/`, temporary testnet wallet): every step was clicked through in the app, including Get test funds, the live quote, Review, three signing steps, registration, the agent feed, the receipt and **Stop payments**.
+**Browser app** (then `app/`, now `site/app/`; temporary testnet wallet): every step was clicked through in the app, including Get test funds, the live quote, Review, three signing steps, registration, the agent feed, the receipt and **Stop payments**.
 - Pact #4: paid ₦2,000 (+5.75%, $0.13 saved), then the Payer key was revoked from the app.
 - The proof page immediately showed **"Agent stopped"**, and the agent logged `stopped: the owner revoked the Payer key` at its next check.
 
@@ -50,3 +50,19 @@ The full Paysworn loop runs on Celo Sepolia (chain 11142220) before mainnet. Tex
 - Revocations were noticed only at the next due time. Sleeps are now capped at 10 minutes.
 - Per-period caps could exceed the pact's lifetime budget. They are now clamped to it.
 - Onboarding now quotes grant costs before any signature. A passkey wallet's first grant costs about 1.48 S-CELO, against 0.37 for an EOA admin wallet.
+
+## Redesigned site, full loop again (1 Dec)
+
+The site was rebuilt as one designed product (`site/`): landing page, onboarding app and proof page on a shared design system, in light and dark themes, from 320px phones up. The whole flow was run again in the browser on Celo Sepolia with temporary wallets:
+- **Pacts #5, #6 and #7:** created, keys granted and handed to the agent. Each paid ₦2,000 in its first pay window for about 1.381 tUSD (1,448.2 to 1,448.4 per $1), **+5.64% to +5.65% vs the official rate**, $0.13 saved against a 3.5% baseline.
+- **Pact #7, stopped:** after its payment, **Stop payments**. The app quoted the revoke fee (about 0.392 S-CELO), the owner confirmed, the Payer key was revoked, and the proof page reads "The payer has stopped the agent".
+
+**Found and fixed:**
+1. **Stopping could fail for lack of CELO.** The agent spent relay fees down to a 0.1 S-CELO floor, but a revoke from a passkey wallet costs about 0.39 S-CELO, so the owner hit "Quote has asset deficits".
+   - The app now quotes the revoke before any signature, says exactly how much CELO is missing, and offers test funds on testnet.
+   - On testnet the agent keeps a 0.5 CELO reserve so stopping stays affordable.
+   - The test faucet sends 3 CELO.
+2. **Revokes now name their fee token** (`NATIVE_TOKEN`), like the grants. Without it, the SDK says the relay charges "whichever accepted token the wallet holds". A revoke with no fee token failed with asset deficits on a wallet holding about 1.39 S-CELO, more than the 0.39 fee, which suggests the relay picked another token. *(Altana review candidate; the cause is our reading, not confirmed.)*
+3. **Public RPC block headers:** forno serves headers only for the last ~10,000 blocks, so the proof page dates older payments from Celo's fixed one-second block time (marked ≈). The latest payment's time comes from the contract.
+4. **A failed faucet call no longer uses up the user's quota.** If our side fails, the rate-limit hits are given back.
+5. **The proof page warns on unofficial contracts.** A `?lock=` that isn't Paysworn's PayeeLock gets a prominent warning, so a link can't pass off a look-alike contract as a verified mandate.

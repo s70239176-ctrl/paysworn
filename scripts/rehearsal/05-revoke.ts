@@ -5,7 +5,7 @@
 // The revoked key is retired in .env; re-run 02 to grant a fresh Payer session.
 // Run: PAYSWORN_NETWORK=testnet npx tsx --env-file=.env scripts/rehearsal/05-revoke.ts
 import { encodeFunctionData, parseAbi } from "viem";
-import { accountHasKey, isAltanaError, keyHashForSessionOrKey } from "@altananetwork/sdk";
+import { accountHasKey, isAltanaError, keyHashForSessionOrKey, NATIVE_TOKEN } from "@altananetwork/sdk";
 import { activeNetwork } from "../../src/config.js";
 import { publicClient, readKey, txUrl, assertTagged } from "../../src/chain.js";
 import { altanaClient, loadSession, payerWallet } from "../../src/altana.js";
@@ -32,7 +32,7 @@ const keyState = async (label: string) => {
 await keyState("before revoke");
 
 // 1. Owner revokes the Payer session — one transaction.
-const rev = await client.revokeSession({ wallet, signer, session: payer });
+const rev = await client.revokeSession({ wallet, signer, session: payer, feeToken: NATIVE_TOKEN }); // name the fee token: see quoteRevokeCost in src/onboard.ts
 console.log(`revoke payer: status=${rev.status} ${rev.transactionHash ? txUrl(rev.transactionHash, net) : ""}`);
 if (rev.transactionHash) console.log(`  tag ${JSON.stringify(await assertTagged(rev.transactionHash, net).then((t) => t.codes).catch(() => "not tagged"))}`);
 st.findings["revoke tx"] = `${rev.status} ${rev.transactionHash ?? ""}`;

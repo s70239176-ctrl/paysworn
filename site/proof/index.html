@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verify a pact · Paysworn</title>
+  <meta name="description" content="Verify a Paysworn payment mandate straight from the chain: who pays you, how much, how often, and whether the agent's authority is still live.">
+  <meta name="theme-color" content="#0f2a1d">
+  <link rel="icon" href="/paysworn.svg" type="image/svg+xml">
+  <script>try{var t=localStorage.getItem("paysworn:theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+  <main class="wrap proof" id="main">
+    <section class="verdict card" id="verdict" aria-live="polite">
+      <div class="verdict-seal" id="verdict-seal"></div>
+      <div class="verdict-body">
+        <span class="badge" id="verdict-badge"><span class="spinner"></span> Checking</span>
+        <h1 id="verdict-title">Reading the mandate from the chain</h1>
+        <p class="lede" id="verdict-text">Every value on this page comes from a public contract read on Celo. No Paysworn server is involved.</p>
+        <div class="verdict-meta">
+          <span id="verdict-where" class="muted small"></span>
+          <button class="btn btn-sm" id="refresh" type="button" hidden></button>
+        </div>
+      </div>
+    </section>
+
+    <div id="lock-warning"></div>
+
+    <div class="proof-grid">
+      <div class="col-main">
+        <section class="card card-pad" id="pact-card">
+          <h2 class="section-title" id="pact-title"></h2>
+          <div id="pact"><span class="skeleton" style="height:18px;width:70%"></span><span class="skeleton" style="height:18px;width:55%;margin-top:14px"></span><span class="skeleton" style="height:18px;width:62%;margin-top:14px"></span></div>
+        </section>
+
+        <section class="card card-pad" id="keys-card" hidden>
+          <h2 class="section-title" id="keys-title"></h2>
+          <p class="small muted" style="margin-bottom:16px">These are agent keys on the payer's own wallet that can trigger this pact. A key can call only what is listed, stays within an onchain spending limit, and stops at its expiry. The payer can revoke any key in one transaction.</p>
+          <div id="keys" class="keys"></div>
+        </section>
+
+        <section class="card card-pad" id="hist-card" hidden>
+          <h2 class="section-title" id="hist-title"></h2>
+          <div id="hist"></div>
+        </section>
+      </div>
+
+      <aside class="col-side">
+        <section class="card card-pad" id="glance-card" hidden>
+          <h2 class="section-title" id="glance-title"></h2>
+          <div id="glance" class="glance"></div>
+        </section>
+
+        <section class="card card-pad">
+          <h2 class="section-title" id="lookup-title"></h2>
+          <form id="lookup" class="stack" style="--stack:12px">
+            <div class="field">
+              <label class="label" for="lk-net">Network</label>
+              <select class="select" id="lk-net" name="net"><option value="mainnet">Celo mainnet</option><option value="testnet">Celo Sepolia (testnet)</option></select>
+            </div>
+            <div class="field">
+              <label class="label" for="lk-pact">Pact number</label>
+              <input class="input" id="lk-pact" name="pact" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 4" required>
+            </div>
+            <button class="btn btn-primary btn-block" id="lk-go">Verify pact</button>
+          </form>
+        </section>
+
+        <section class="card card-pad how">
+          <h2 class="section-title" id="how-title"></h2>
+          <ol class="how-list">
+            <li><b>The payee and amount are fixed.</b> The PayeeLock contract only ever pays the payee and amount set when the pact was created, no more often than its interval.</li>
+            <li><b>The agent's authority is public.</b> The payer's Altana smart wallet records which keys may act, what each may call, and how much each may spend.</li>
+            <li><b>Nothing here can be faked by an app.</b> Each value is a public contract read you can repeat on a block explorer.</li>
+          </ol>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

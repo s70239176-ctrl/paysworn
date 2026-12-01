@@ -31,7 +31,7 @@ const scheduler = new Scheduler({ store, masterKey: key, state, log, refRateKey:
 const app = buildApi({
   store, masterKey: key, networks, state, log,
   allowedOrigins: (process.env.PAYSWORN_APP_ORIGINS ?? "http://localhost:5182,http://127.0.0.1:5182").split(",").map((s) => s.trim()),
-  proofBaseUrl: process.env.PAYSWORN_PROOF_URL ?? "http://localhost:5180/web/",
+  proofBaseUrl: process.env.PAYSWORN_PROOF_URL ?? "http://127.0.0.1:5182/proof/",
 });
 const port = Number(process.env.PORT ?? 5181);
 serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "127.0.0.1" }, () => log("info", "paysworn agent service up", { port, networks, db: dbPath }));

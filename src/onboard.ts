@@ -117,6 +117,26 @@ export async function quoteGrantCost(args: {
   return { neededWei, haveWei, enough: haveWei >= neededWei };
 }
 
+/**
+ * What stopping costs: the relay fee to revoke the Payer key, in CELO. Revokes must name the fee token: left
+ * unset, the relay charges "whichever accepted token the wallet holds", which on a wallet holding USD₮ and the
+ * local token can be one it can't cover (seen on Celo Sepolia as "Quote has asset deficits").
+ */
+export async function quoteRevokeCost(args: {
+  client: { quoteRevokeSession: (o: never) => Promise<{ lines: { needed: bigint }[]; balances: { token: Address; balance: bigint }[]; complete: boolean }> };
+  wallet: unknown; signer: Signer; session: Hex;
+}): Promise<{ neededWei: bigint; haveWei: bigint; enough: boolean; complete: boolean }> {
+  const q = await args.client.quoteRevokeSession({ wallet: args.wallet, signer: args.signer, session: args.session, feeToken: NATIVE_TOKEN } as never);
+  const neededWei = q.lines.reduce((s, l) => s + l.needed, 0n);
+  const haveWei = q.balances.find((x) => x.token.toLowerCase() === NATIVE_TOKEN.toLowerCase())?.balance ?? 0n;
+  return { neededWei, haveWei, enough: haveWei >= neededWei, complete: q.complete };
+}
+
+/** Stop payments: revoke the Payer key, paying the relay fee in CELO (see quoteRevokeCost). */
+export function revokePayer<R>(args: { client: { revokeSession: (o: never) => Promise<R> }; wallet: unknown; signer: Signer; session: Hex }): Promise<R> {
+  return args.client.revokeSession({ wallet: args.wallet, signer: args.signer, session: args.session, feeToken: NATIVE_TOKEN } as never);
+}
+
 /** Step 3: grant both sessions (two owner signatures). Fees in CELO, capped per day. */
 export async function grantBoth(args: {
   client: { grantSession: (o: never) => Promise<GrantSessionResult> };

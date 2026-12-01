@@ -4,7 +4,7 @@
 
 Paysworn is built on Celo for the **Agents Open for Business** hackathon and enters two tracks: **Stablecoin Corridors (Textile FX)** and **Altana Smart Agentic Wallets**.
 
-> **Status (28 Nov 2026):** the product runs end to end on **Celo Sepolia**: browser onboarding with a passkey wallet, the always-on multi-tenant agent, pay-window conversion at live Textile prices, payment, receipts, and an in-app revoke that stops the agent. Every step is evidenced onchain (see [`docs/REHEARSAL.md`](docs/REHEARSAL.md)). The **Textile mainnet integration** is built and checked against the live API without spending funds. The **mainnet run** is next ([`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md)). This README is updated as mainnet evidence lands.
+> **Status (1 Dec 2026):** the product runs end to end on **Celo Sepolia**, behind a designed public site (landing page, onboarding app, payee proof page): browser onboarding with a passkey wallet, the always-on multi-tenant agent, pay-window conversion at live Textile prices, payment, receipts, and an in-app revoke that stops the agent. Every step is evidenced onchain (see [`docs/REHEARSAL.md`](docs/REHEARSAL.md)). The **Textile mainnet integration** is built and checked against the live API without spending funds. The **mainnet run** is next ([`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md)). This README is updated as mainnet evidence lands.
 
 ---
 
@@ -23,7 +23,7 @@ Paying someone in another currency every week or month (a parent's upkeep, an as
    The agent service generates both keys and keeps them sealed. Your browser only ever sees their public keys. Before taking over, the agent **verifies the whole setup onchain**.
 4. **The agent picks its moment.** When a payment falls due, it watches live Textile exact-output prices through your **pay window**. It uses the optimal-stopping rule: observe the first 1/e (about 37%), then convert at the first rate at least as good as the best seen. A deadline fallback means a payment is never late because of the rate rule, and your own target and floor rates always win. It converts **only the shortfall**, then pays. Before spending, it checks every limit (caps, budgets, balance, fees, quote expiry). If one fails, it stops and says why instead of sending a transaction that would fail.
 5. **Every payment gets a receipt.** It shows the rate achieved against an independent market reference and against what you used to pay. Paying through Textile has been **+5.7% more naira per dollar** than the official mid-market rate in our tests.
-6. **The payee can verify the mandate.** The [proof page](web/index.html) reads the pact, the agent keys, what each key may call, its remaining cap, the approved budget and the payment history, all straight from the chain.
+6. **The payee can verify the mandate.** The [proof page](site/proof/) reads the pact, the agent keys, what each key may call, its remaining cap, the approved budget and the payment history, all straight from the chain.
 7. **You can stop it in one transaction.** "Stop payments" in the app revokes the Payer key. The agent stops, and the payee's proof page says so.
 
 ```mermaid
@@ -42,14 +42,15 @@ flowchart LR
 
 | Part | What it is |
 |---|---|
-| `app/` | Onboarding web app (Vite + TypeScript). Passkey wallet create and recover, funding, the pact form with live quotes, a review that spells out every limit, resumable signing, a live agent feed, receipts, and in-app revoke |
+| `site/` | The public site (Vite, multi-page, one design system): landing page at `/`, onboarding app at `/app/`, payee proof page at `/proof/`. Light and dark themes, self-hosted fonts, works down to 320px |
+| `site/app/` | Onboarding app. Passkey wallet create and recover, funding with a QR code, the pact form with live Textile quotes, a live pact certificate, the mandate review, resumable signing, a live agent timeline, receipts, and Stop payments (fee quoted before any signature) |
 | `src/service/` | Always-on agent service (Hono + Node's built-in SQLite). Session keys are AES-256-GCM sealed and row-bound; a one-time registration token plus onchain verification gates every registration; a scheduler with error back-off; an event log and signed webhooks |
 | `src/engine.ts` | Pure decision engine: pay window, optimal stopping, owner target and floor, every limit. Fully unit-tested |
 | `src/agent.ts` | Snapshot → decide → act, with firm quotes re-checked against the same limits before sending |
 | `src/textile.ts` | Textile RFQ v2 venue (live partner key) with quote guards |
 | `src/onboard.ts` | Onboarding logic shared by the app and the end-to-end test |
 | `contracts/PayeeLock.sol` | Fixes payee, amount, interval and expiry onchain; holds no funds |
-| `web/index.html` | Payee proof page: static, chain reads only |
+| `site/proof/` | Payee proof page: chain reads only, no backend. Warns when a link points at a contract other than the official PayeeLock |
 
 ## Why this needs both sponsors
 
@@ -115,30 +116,29 @@ npx tsx --env-file=.env scripts/rehearsal/05-revoke.ts
 
 ```bash
 PAYSWORN_NETWORKS=testnet npm run service      # API + scheduler on 127.0.0.1:5181
-npm run app:dev                                 # onboarding app on http://127.0.0.1:5182/app/
+npm run site:dev                                # site on http://127.0.0.1:5182 (app at /app/, proof page at /proof/)
 npx tsx --env-file=.env scripts/e2e-onboard.ts  # or: a scripted new user, end to end
 ```
 
 On testnet the app offers "Get test funds", plus a clearly labelled temporary in-memory wallet for browsers without passkeys.
 
-**Proof page:** serve the repo root (for example `python -m http.server`) and open `/web/?net=testnet&pact=0`.
+**Proof page:** with `npm run site:dev` running, open `http://127.0.0.1:5182/proof/?net=testnet&pact=7` (a pact the agent paid and the owner then stopped).
 
 **Tests:** `npm run typecheck && npm test` (53 unit tests) and `cd contracts && forge test` (17, including fuzzing).
 
-**Site build (Vercel):** `npm run build:site` produces `dist/`: the proof page at `/`, the app at `/app/`, and `networks.json`.
+**Site build (Vercel):** `npm run build:site` produces `dist/`: the landing page at `/`, the app at `/app/` and the proof page at `/proof/`. Contract addresses are compiled in from `deployments/*.json`. Old proof links of the form `/?net=…&pact=…` redirect to `/proof/`.
 
 **Mainnet:** follow [`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md).
 
 ## Repo layout
 
 ```
-app/         onboarding web app (Vite)
+site/        landing page, onboarding app, payee proof page (Vite, shared design system)
 contracts/   PayeeLock (+ testnet-only mocks), Foundry tests: 17 passing incl. fuzzing
 src/         engine, agent, Textile venue, Altana wiring, receipts, reference rates, onboarding
 src/service/ agent service: API, scheduler, sealed storage, onchain verifier
 test/        53 unit tests (Vitest)
 scripts/     identity, deploys, rehearsal steps 01–06, e2e onboarding, site build
-web/         payee proof page (static, reads chain only)
 agent/       ERC-8004 registration file and logo
 docs/        rehearsal evidence, mainnet runbook, demo script, submission, Altana reviews
 deployments/ addresses and key-free session records

@@ -110,7 +110,10 @@ export async function snapshot(ctx: AgentContext) {
   const snap: Snapshot = {
     now, payableNow, localBalance, budgetLeft, payerCapLeft: payCap.left, payerCapResetAt: payCap.resetAt,
     dollarBalance, conversionBudgetLeft, converterCapLeft: convCap.left, converterCapResetAt: convCap.resetAt, quote,
-    feeBalance, minFeeBalance: ctx.minFeeBalance ?? (net.name === "testnet" ? 10n ** 17n : 5n * 10n ** 16n),
+    // The fee floor is also a reserve for the owner: stopping (revoking the Payer key) is a relayed intent paid
+    // in CELO, measured at about 0.39 S-CELO for a passkey wallet on Celo Sepolia. The agent never spends below
+    // it, so the owner can always afford to stop. Mainnet relay fees are far lower; re-check with the budget script.
+    feeBalance, minFeeBalance: ctx.minFeeBalance ?? (net.name === "testnet" ? 5n * 10n ** 17n : 5n * 10n ** 16n),
   };
   return { pact, snap, shortfall };
 }

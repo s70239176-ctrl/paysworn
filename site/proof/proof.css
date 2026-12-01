@@ -1,0 +1,53 @@
+.proof { padding-top: 28px; }
+.verdict { display: grid; gap: 20px; padding: 24px; position: relative; overflow: hidden; border-width: 1px; }
+.verdict::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--line-strong); }
+.verdict.ok::before { background: var(--ok); } .verdict.bad::before { background: var(--bad); } .verdict.warn::before { background: var(--warn); }
+.verdict.ok { background: linear-gradient(180deg, var(--ok-bg), var(--surface) 70%); border-color: var(--ok-line); }
+.verdict.bad { background: linear-gradient(180deg, var(--bad-bg), var(--surface) 70%); border-color: var(--bad-line); }
+.verdict.warn { background: linear-gradient(180deg, var(--warn-bg), var(--surface) 70%); border-color: var(--warn-line); }
+.verdict-seal { width: 96px; height: 96px; color: var(--muted); }
+.verdict.ok .verdict-seal { color: var(--ok); } .verdict.bad .verdict-seal { color: var(--bad); } .verdict.warn .verdict-seal { color: var(--warn); }
+.verdict-seal .seal { width: 100%; height: 100%; }
+.verdict.pending .verdict-seal .seal { animation: spin 14s linear infinite; }
+.verdict h1 { font-size: clamp(28px, 4vw, 42px); margin: 12px 0 8px; }
+.verdict .lede { max-width: 62ch; }
+.verdict-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; }
+@media (min-width: 720px) { .verdict { grid-template-columns: 120px 1fr; padding: 32px 36px; align-items: start; } .verdict-seal { width: 120px; height: 120px; } }
+#lock-warning:not(:empty) { margin-top: 16px; }
+
+.proof-grid { display: grid; gap: 16px; margin-top: 16px; }
+.col-main, .col-side { display: grid; gap: 16px; align-content: start; min-width: 0; }
+@media (min-width: 980px) { .proof-grid { grid-template-columns: minmax(0, 1fr) 360px; } .col-side { position: sticky; top: 84px; } }
+
+.pact-amount { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 18px; }
+.pact-amount .num { font: 560 clamp(30px, 4vw, 40px)/1 var(--font-display); letter-spacing: -.02em; }
+
+.keys { display: grid; gap: 12px; }
+.keycard { border: 1px solid var(--line); border-radius: var(--r-md); padding: 16px; background: var(--surface-2); display: grid; gap: 12px; }
+.keycard.dead { opacity: .7; }
+.keycard header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.kc-id { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.kc-icon { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--brand); color: var(--brand-ink); flex: none; }
+.kc-name { font-weight: 600; }
+.kc-sub { display: flex; align-items: center; gap: 6px; }
+.kc-label { font: 600 12px/1 var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.perms { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.perm { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; }
+.perm .icon { margin-top: 3px; width: 16px; height: 16px; }
+.perm.ok > .icon { color: var(--ok); } .perm.neutral > .icon { color: var(--muted); }
+.cap { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cap-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14.5px; }
+
+.glance { display: grid; gap: 0; }
+.g-row { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); }
+.g-row:first-child { border-top: 0; padding-top: 0; }
+.g-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--sunken); color: var(--ink-2); }
+.g-ic .icon { width: 17px; height: 17px; }
+.g-k { font-size: 13px; color: var(--muted); }
+.g-v { font-weight: 600; font-size: 17px; }
+.g-s { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+.how-list { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14.5px; color: var(--ink-2); }
+.how-list b { color: var(--ink); }
+.empty { text-align: center; padding: 22px 8px; display: grid; justify-items: center; gap: 6px; }
+.empty > .icon { width: 28px; height: 28px; color: var(--muted); margin-bottom: 4px; }
