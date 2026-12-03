@@ -45,7 +45,12 @@ scheduler.start(Number(process.env.PAYSWORN_TICK_MS ?? 5000));
 // KEEPALIVE_URL overrides; on Render, RENDER_EXTERNAL_URL is set automatically. Off when neither is set.
 const keepAliveUrl = process.env.KEEPALIVE_URL?.trim() || (process.env.RENDER_EXTERNAL_URL ? `${process.env.RENDER_EXTERNAL_URL.replace(/\/$/, "")}/api/v1/health` : "");
 if (keepAliveUrl) {
-  const ping = () => fetch(keepAliveUrl, { signal: AbortSignal.timeout(20_000) }).catch((e) => log("warn", "keep-alive ping failed", { error: String(e) }));
+  // Each ping logs its outcome, so the host's log shows the service staying awake without anyone else calling it.
+  const ping = async () => {
+    const t0 = Date.now();
+    try { const r = await fetch(keepAliveUrl, { signal: AbortSignal.timeout(20_000) }); log(r.ok ? "info" : "warn", "keep-alive ping", { status: r.status, ms: Date.now() - t0 }); }
+    catch (e) { log("warn", "keep-alive ping failed", { error: String(e), ms: Date.now() - t0 }); }
+  };
   setInterval(ping, 10 * 60_000).unref();
   log("info", "keep-alive on", { everyMinutes: 10 });
 }
