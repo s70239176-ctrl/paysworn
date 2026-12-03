@@ -1,5 +1,5 @@
 // Landing page: chrome, inline icons, seals and the pay-window illustration.
-import { $, icon, mountChrome, seal, type IconName } from "./shared/ui.js";
+import { $, AGENT_API, icon, mountChrome, SAMPLE_PROOF, seal, type IconName } from "./shared/ui.js";
 import "./home.css";
 
 mountChrome("home");
@@ -7,6 +7,12 @@ for (const el of document.querySelectorAll("svg-icon")) el.outerHTML = icon(el.g
 $("#hero-seal").innerHTML = seal("ok");
 $("#payee-seal").innerHTML = seal("ok", "Mandate active · Read from Celo · ");
 $("#cta-seal").innerHTML = seal("ok");
+// Until the agent service is hosted, the CTA says what a visitor can do today instead of promising a live app.
+if (!AGENT_API) {
+  $("#cta-text").innerHTML = `The hosted app opens with the mainnet launch. Today you can verify a real testnet pact the agent paid, or run the whole app locally from the source.`;
+  const a = document.querySelector<HTMLAnchorElement>(".cta .cta-btn")!;
+  a.href = SAMPLE_PROOF; a.innerHTML = `See a live testnet pact ${icon("arrow")}`;
+}
 
 // Pay-window illustration: a deterministic rate path, the 1/e watch phase, the best rate seen while watching,
 // and the first later rate at least as good (where the agent converts). Not live data; labelled as such.

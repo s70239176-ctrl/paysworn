@@ -6,12 +6,12 @@ import { CELO, CELO_SEPOLIA, createClient, createHeadlessPasskey, type PasskeySi
 import { createPublicClient, formatEther, formatUnits, getAddress, http, isAddress, parseAbi, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { agentApi, grantBoth, ownerSetupCalls, pactIdFromReceipt, plan, quoteGrantCost, quoteRevokeCost, revokePayer, type NetworkInfo, type PactParams } from "../../src/onboard.js";
 import {
-  $, addrLink, confirmDialog, copyButton, currency, day, esc, every, explain, icon, money, mountChrome, pct, qrSvg, rateFmt, relative, seal,
+  $, AGENT_API, addrLink, confirmDialog, REPO, SAMPLE_PROOF, copyButton, currency, day, esc, every, explain, icon, money, mountChrome, pct, qrSvg, rateFmt, relative, seal,
   short, toast, txLink, usd, when, type IconName,
 } from "../shared/ui.js";
 import "./app.css";
 
-const API = (import.meta.env.VITE_API_BASE as string | undefined) ?? "http://127.0.0.1:5181";
+const API = AGENT_API ?? "";
 const ATTRIBUTION_CODE = "celo_5dd113c1f89b";
 const STEPS = [["Wallet", "wallet"], ["Fund", "coins"], ["Pact", "scroll"], ["Sign", "pen"], ["Done", "badge"]] as const satisfies readonly (readonly [string, IconName])[];
 type Step = (typeof STEPS)[number][0];
@@ -112,6 +112,7 @@ function renderSummary() {
 
 // ---------------------------------------------------------------- boot
 async function boot() {
+  if (!AGENT_API) return viewPreview();
   try { cfgAll = await agentApi.config(API); }
   catch (e) {
     show(`${head("Connection", "Can't reach the Paysworn agent")}
@@ -138,6 +139,22 @@ async function render() {
   if (step === "Pact") return viewPact();
   if (step === "Sign") return viewSign();
   return viewDone();
+}
+
+// Production build without a hosted agent service: say so plainly and point to what works today.
+function viewPreview() {
+  show(`${head("Preview", "The hosted app opens with mainnet")}
+    <p class="view-lede">Paysworn's agent service runs every pact it manages, so the app needs it online. The hosted service goes live with the mainnet launch. Until then, everything below works today.</p>
+    <div class="options">
+      <a class="option primary" href="${SAMPLE_PROOF}" style="text-decoration:none">
+        <span class="oi">${icon("eye")}</span><span class="ot">See a real testnet pact ${icon("arrow")}</span>
+        <span class="od">Paid by the agent on Celo Sepolia, then stopped by its owner. Read straight from the chain.</span></a>
+      <a class="option" href="${REPO}#try-it" target="_blank" rel="noopener" style="text-decoration:none">
+        <span class="oi">${icon("code")}</span><span class="ot">Run the full app locally ${icon("arrow")}</span>
+        <span class="od">The agent service and this app run end to end on testnet with test funds. Setup takes a few commands.</span></a>
+    </div>
+    <div style="margin-top:20px">${banner("info", "info", `<p>Every step of this app has been run on Celo Sepolia: wallet, funding, pact, signing, conversion, payment and Stop payments. <a href="${REPO}/blob/main/docs/REHEARSAL.md" target="_blank" rel="noopener">Read the evidence</a>.</p>`)}</div>`);
+  $("#steps").innerHTML = "";
 }
 
 // ---------------------------------------------------------------- 1. wallet

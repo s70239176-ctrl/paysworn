@@ -80,6 +80,10 @@ applyTheme(readTheme());
 
 // ---------------------------------------------------------------- header & footer
 export const REPO = "https://github.com/s70239176-ctrl/paysworn";
+/** The agent service. Local in dev; in a production build only when VITE_API_BASE names a hosted service. */
+export const AGENT_API: string | null = (import.meta.env.VITE_API_BASE as string | undefined) || (import.meta.env.DEV ? "http://127.0.0.1:5181" : null);
+/** A testnet pact that shows the whole story: paid by the agent, then stopped by its owner. */
+export const SAMPLE_PROOF = "/proof/?net=testnet&pact=7";
 type Page = "home" | "app" | "proof";
 export function mountChrome(page: Page, extra = "") {
   const nav: [string, string, Page | null][] = page === "home"
