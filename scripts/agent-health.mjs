@@ -1,0 +1,70 @@
+// Health audit for the hosted agent (Render free tier). Reads Render's logs and events for the last window, so
+// it proves the service kept itself awake without relying on outside traffic, then makes one public health call.
+// Prints one line, "OK: …" or "PROBLEM: …", and exits 0 or 1. Never prints secrets.
+// Run: node --env-file=.env scripts/agent-health.mjs [windowHours=2.25]
+const KEY = process.env.RENDER_API_KEY?.trim();
+const OWNER = "tea-dc8crpflk1mc73bsj5ag", SRV = "srv-dc8d7petlv9c73fbs09g", API = "https://api.render.com/v1";
+const HEALTH = "https://paysworn-agent.onrender.com/api/v1/health";
+const windowH = Number(process.argv[2] ?? 2.25), MAX_GAP_MIN = 12; // pings every 10 min; Render idles at 15
+if (!KEY) { console.log("PROBLEM: RENDER_API_KEY is missing from .env"); process.exit(1); }
+
+async function get(path) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${KEY}`, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+      if (r.ok) return await r.json();
+      if ((r.status < 500 && r.status !== 429) || i >= 3) throw new Error(`Render API ${r.status}`);
+    } catch (e) { if (i >= 3) throw e; }
+    await new Promise((res) => setTimeout(res, 4000 * (i + 1)));
+  }
+}
+const hhmm = (t) => new Date(t).toISOString().slice(11, 16) + "Z";
+
+const now = Date.now(), from = now - windowH * 3600_000;
+const pings = [], boots = [], fails = [], errors = [];
+let start = new Date(from).toISOString();
+try {
+  for (let page = 0; page < 50; page++) {
+    const j = await get(`/logs?ownerId=${OWNER}&resource=${SRV}&type=app&direction=forward&limit=100&startTime=${encodeURIComponent(start)}`);
+    for (const l of j?.logs ?? []) {
+      let m; try { m = JSON.parse(l.message); } catch { continue; }
+      const t = Date.parse(l.timestamp);
+      if (m.msg === "keep-alive ping") pings.push(t);
+      else if (m.msg === "keep-alive ping failed") fails.push(t);
+      else if (m.msg === "paysworn agent service up") boots.push(t);
+      else if (m.level === "error") errors.push(`${hhmm(t)} ${m.msg}${m.pact ? ` (pact #${m.pact})` : ""}`);
+    }
+    if (!j?.hasMore || !j.nextStartTime) break;
+    start = j.nextStartTime;
+  }
+} catch (e) { console.log(`PROBLEM: couldn't read Render logs (${String(e.message ?? e).slice(0, 100)})`); process.exit(1); }
+
+const events = (await get(`/services/${SRV}/events?limit=50`).catch(() => [])).map((x) => x.event);
+const deploys = events.filter((e) => e.type === "deploy_started").map((e) => Date.parse(e.timestamp));
+const unexplained = boots.filter((b) => !deploys.some((d) => d <= b && b - d < 5 * 60_000));
+
+// Longest stretch without a ping: window start (or a boot) → first ping, between pings, last ping → now.
+const marks = [Math.max(from, ...boots.filter((b) => b < (pings[0] ?? now))), ...pings.sort((a, b) => a - b), now];
+let gap = 0, gapAt = from;
+for (let i = 1; i < marks.length; i++) if (marks[i] - marks[i - 1] > gap) { gap = marks[i] - marks[i - 1]; gapAt = marks[i - 1]; }
+const gapMin = Math.round(gap / 60_000);
+
+let health = "unreachable", healthy = false;
+try {
+  const t0 = Date.now();
+  const r = await fetch(HEALTH, { signal: AbortSignal.timeout(60_000) });
+  const j = await r.json();
+  healthy = r.ok && j.ok === true;
+  health = `${healthy ? "ok" : `HTTP ${r.status}`} in ${((Date.now() - t0) / 1000).toFixed(1)}s, ${j.activePacts ?? "?"} active pacts`;
+} catch (e) { health = `unreachable (${String(e.message ?? e).slice(0, 60)})`; }
+
+const problems = [
+  gapMin > MAX_GAP_MIN && `${gapMin} min without a keep-alive ping after ${hhmm(gapAt)} (the service may have slept)`,
+  unexplained.length && `restarted without a deploy at ${unexplained.map(hhmm).join(", ")}`,
+  fails.length && `${fails.length} failed keep-alive ping${fails.length > 1 ? "s" : ""}`,
+  !healthy && `health check ${health}`,
+].filter(Boolean);
+const summary = `${pings.length} pings in ${windowH} h, longest gap ${gapMin} min, ${boots.length ? `${boots.length} restart(s), ${unexplained.length} unexplained` : "no restarts"}, ${errors.length} agent error(s), health ${health}`;
+console.log(problems.length ? `PROBLEM: ${problems.join("; ")}. (${summary})` : `OK: ${summary}`);
+if (errors.length) console.log(`agent errors: ${errors.slice(0, 5).join(" ; ")}`);
+process.exit(problems.length ? 1 : 0);
