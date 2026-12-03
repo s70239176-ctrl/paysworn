@@ -19,3 +19,5 @@ data/
 *.db-shm
 *.tmp
 dist/
+
+.vercel
