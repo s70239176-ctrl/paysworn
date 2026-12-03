@@ -37,6 +37,7 @@ const describe = (r: TickResult) => `${r.decision.action}:${r.decision.reason}`;
 export class Scheduler {
   private timer?: NodeJS.Timeout;
   private running = false;
+  private writes: Promise<unknown> = Promise.resolve();
   constructor(private deps: SchedulerDeps) {}
 
   start(intervalMs = 5_000) {
@@ -50,14 +51,16 @@ export class Scheduler {
     this.running = true;
     try {
       const now = this.deps.now?.() ?? Math.floor(Date.now() / 1000);
-      this.deps.store.prunePrep(now);
-      for (const row of this.deps.store.duePacts(now)) await this.process(row).catch((e) => this.deps.log("error", "pact processing crashed", { pact: row.pact_id, error: String(e) }));
+      await this.deps.store.prunePrep(now);
+      for (const row of await this.deps.store.duePacts(now)) await this.process(row).catch((e) => this.deps.log("error", "pact processing crashed", { pact: row.pact_id, error: String(e) }));
     } finally { this.running = false; }
   }
 
   private event(row: PactRow, type: string, message: string, data?: unknown, tx?: string) {
     const t = Math.floor(Date.now() / 1000);
-    this.deps.store.addEvent({ network: row.network, pact_id: row.pact_id, t, type, message, data: data ? JSON.stringify(data, (_, v) => (typeof v === "bigint" ? v.toString() : v)) : null, tx: tx ?? null });
+    // Event writes go through one ordered queue: callers stay synchronous and the feed keeps its order.
+    const e = { network: row.network, pact_id: row.pact_id, t, type, message, data: data ? JSON.stringify(data, (_, v) => (typeof v === "bigint" ? v.toString() : v)) : null, tx: tx ?? null };
+    this.writes = this.writes.then(() => this.deps.store.addEvent(e)).catch((err) => this.deps.log("error", "event write failed", { pact: row.pact_id, error: String(err) }));
     this.deps.log("info", `[${row.network} #${row.pact_id}] ${type}: ${message}`);
     if (row.webhook_url && row.webhook_secret_sealed) void this.webhook(row, { type, message, data, tx, t });
   }
@@ -85,7 +88,7 @@ export class Scheduler {
     // 1. Has the owner revoked our keys?
     const [payerHeld, converterHeld] = await Promise.all([accountHasKey(pc as never, wallet, payerKeyHash), accountHasKey(pc as never, wallet, converterKeyHash)]);
     if (!payerHeld) {
-      store.setStatus(row.network, row.pact_id, "stopped", "the owner revoked the Payer key");
+      await store.setStatus(row.network, row.pact_id, "stopped", "the owner revoked the Payer key");
       this.event(row, "stopped", "the owner revoked the Payer key — Paysworn can no longer pay this pact");
       return;
     }
@@ -94,7 +97,7 @@ export class Scheduler {
     const p0 = await pc.readContract({ address: res.payeeLock, abi: payeeLockAbi, functionName: "pact", args: [BigInt(row.pact_id)] });
     const view = { amountPerPayment: p0.amountPerPayment, minInterval: p0.minInterval, lastPaidAt: Number(p0.lastPaidAt), expiry: Number(p0.expiry), cancelled: p0.cancelled, startAt: row.start_at };
     const w = windowBounds(view, policy);
-    const obs = store.observations(row.network, row.pact_id, w.start);
+    const obs = await store.observations(row.network, row.pact_id, w.start);
     let r: TickResult;
     try {
       r = await tick({ net, res, wallet, pactId: BigInt(row.pact_id), converter, payer, converterKeyHash, payerKeyHash, startAt: row.start_at, converterActive: converterHeld },
@@ -102,13 +105,13 @@ export class Scheduler {
     } catch (e) {
       const fails = row.fail_count + 1;
       const backoff = Math.min(3600, 30 * 2 ** Math.min(fails, 7));
-      store.schedule(row.network, row.pact_id, now + backoff, row.last_decision, fails);
+      await store.schedule(row.network, row.pact_id, now + backoff, row.last_decision, fails);
       if (fails === 1 || fails % 5 === 0) this.event(row, "error", `couldn't read the chain or venue (attempt ${fails}); retrying in ${backoff}s`, { error: String(e).slice(0, 300) });
       return;
     }
 
     // 3. Observation (only inside the window, where the rule uses it).
-    if (r.observedRate !== undefined && r.snapshot.now >= dueAt(view)) store.addObservation(row.network, row.pact_id, r.snapshot.now, r.observedRate);
+    if (r.observedRate !== undefined && r.snapshot.now >= dueAt(view)) await store.addObservation(row.network, row.pact_id, r.snapshot.now, r.observedRate);
 
     // 4–6. Events, receipts, webhooks.
     const label = describe(r);
@@ -123,7 +126,7 @@ export class Scheduler {
             referenceRate: ref.rates[fiat]!, referenceSource: ref.source, referenceKind: ref.kind, baselineCostPct: row.baseline_pct ?? undefined }), referencePayment: ref.payment };
         } catch (e) { this.deps.log("warn", "receipt reference rate unavailable", { error: String(e) }); }
       }
-      store.addReceipt({ network: row.network, pact_id: row.pact_id, t: r.snapshot.now, convert_tx: r.converted?.tx ?? null, pay_tx: r.paidTx,
+      await store.addReceipt({ network: row.network, pact_id: row.pact_id, t: r.snapshot.now, convert_tx: r.converted?.tx ?? null, pay_tx: r.paidTx,
         receipt: JSON.stringify(receipt ?? { note: "paid from local currency already in the wallet" }) });
       this.event(row, "paid", `paid ${Number(r.pact.amountPerPayment) / 10 ** res.local.decimals} ${res.local.symbol} to ${r.pact.payee}`, { receipt, url: txUrl(r.paidTx, net) }, r.paidTx);
     }
@@ -133,7 +136,7 @@ export class Scheduler {
     // 7. Reschedule.
     const d = r.decision;
     if (d.action === "stop" && /cancelled|expired/.test(d.reason)) {
-      store.setStatus(row.network, row.pact_id, "ended", d.reason);
+      await store.setStatus(row.network, row.pact_id, "ended", d.reason);
       return;
     }
     const next = r.error ? now + Math.min(3600, 60 * 2 ** Math.min(row.fail_count + 1, 6))
@@ -142,6 +145,6 @@ export class Scheduler {
       : now + tickSeconds(policy);
     // Never sleep longer than MAX_SLEEP: a revoke, a cancel or a top-up by the owner is then reflected
     // within minutes (status page, webhooks), not only when the next payment falls due.
-    store.schedule(row.network, row.pact_id, Math.min(next, now + MAX_SLEEP_S), label, r.error ? row.fail_count + 1 : 0);
+    await store.schedule(row.network, row.pact_id, Math.min(next, now + MAX_SLEEP_S), label, r.error ? row.fail_count + 1 : 0);
   }
 }

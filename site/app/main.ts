@@ -113,10 +113,19 @@ function renderSummary() {
 // ---------------------------------------------------------------- boot
 async function boot() {
   if (!AGENT_API) return viewPreview();
-  try { cfgAll = await agentApi.config(API); }
-  catch (e) {
+  // A free host may be waking the service from sleep (about a minute): keep trying, and say so, before failing.
+  const t0 = Date.now();
+  let lastError: unknown;
+  for (let attempt = 0; ; attempt++) {
+    try { cfgAll = await agentApi.config(API); lastError = undefined; break; }
+    catch (e) { lastError = e; }
+    if (Date.now() - t0 > 90_000) break;
+    if (attempt === 0) $("#view").innerHTML = `${head("Connecting", "Waking up the agent…")}<p class="view-lede">The Paysworn agent runs on free hosting, which can take up to a minute to wake. This page continues on its own.</p><div class="status-line"><span class="spinner"></span>Connecting to the agent service…</div>`;
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  if (lastError) {
     show(`${head("Connection", "Can't reach the Paysworn agent")}
-      ${banner("bad", "alert", `<p><b>${esc(explain(e))}</b></p><p>The agent service at <code>${esc(API)}</code> didn't answer. It may be restarting; try again in a moment.</p>`)}
+      ${banner("bad", "alert", `<p><b>${esc(explain(lastError))}</b></p><p>The agent service at <code>${esc(API)}</code> didn't answer. It may be restarting; try again in a moment.</p>`)}
       <div class="actions"><button class="btn btn-primary" id="retry">${icon("refresh")} Try again</button></div>`);
     $("#retry").onclick = () => location.reload();
     return;

@@ -63,7 +63,11 @@ function operatorQueue<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-const ip = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "local";
+// The client's IP, for rate limits. Behind a proxy that sets a trustworthy header (overwriting any copy the
+// client sent), name it in CLIENT_IP_HEADER; otherwise the first X-Forwarded-For entry is used.
+const CLIENT_IP_HEADER = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
+const ip = (c: Context) => (CLIENT_IP_HEADER && c.req.header(CLIENT_IP_HEADER)?.split(",")[0]?.trim())
+  || c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "local";
 const addr = (v: unknown, name: string): Address => { if (typeof v !== "string" || !isAddress(v)) throw new HttpError(400, `${name} must be an address`); return getAddress(v); };
 const num = (v: unknown, name: string, min: number, max: number, optional = false): number | undefined => {
   if (v === undefined || v === null || v === "") { if (optional) return undefined; throw new HttpError(400, `${name} is required`); }
@@ -81,7 +85,7 @@ export function buildApi(d: ApiDeps) {
   });
   const netOf = (v: unknown): NetworkName => { if (typeof v !== "string" || !d.networks.includes(v as NetworkName)) throw new HttpError(400, `network must be one of ${d.networks.join(", ")}`); return v as NetworkName; };
 
-  app.get("/api/v1/health", (c) => c.json({ ok: true, networks: d.networks, activePacts: d.store.activeCount() }));
+  app.get("/api/v1/health", async (c) => c.json({ ok: true, networks: d.networks, activePacts: await d.store.activeCount() }));
 
   app.get("/api/v1/config", (c) => {
     const out: Record<string, unknown> = {};
@@ -128,7 +132,7 @@ export function buildApi(d: ApiDeps) {
     const pub = (k: Hex) => { const a = privateKeyToAccount(k); return { publicKey: a.publicKey, address: a.address }; };
     const { token, hash } = newToken();
     const now = Math.floor(Date.now() / 1000);
-    d.store.insertPrep({
+    await d.store.insertPrep({
       token_hash: hash, network, wallet, created_at: now,
       converter_pub: pub(keys.converter).publicKey, converter_addr: pub(keys.converter).address, converter_sealed: seal(keys.converter, `${network}:prep:${wallet}:converter`, d.masterKey),
       payer_pub: pub(keys.payer).publicKey, payer_addr: pub(keys.payer).address, payer_sealed: seal(keys.payer, `${network}:prep:${wallet}:payer`, d.masterKey),
@@ -141,11 +145,11 @@ export function buildApi(d: ApiDeps) {
     const network = netOf(body.network);
     const net = NETWORKS[network];
     if (typeof body.token !== "string") throw new HttpError(400, "token is required");
-    const prep = d.store.getPrep(hashToken(body.token));
+    const prep = await d.store.getPrep(hashToken(body.token));
     if (!prep || prep.network !== network) throw new HttpError(403, "unknown or expired registration token");
     if (prep.used) throw new HttpError(409, "this registration token was already used");
     const pactId = String(num(body.pactId, "pactId", 0, Number.MAX_SAFE_INTEGER));
-    if (d.store.getPact(network, pactId)) throw new HttpError(409, `pact #${pactId} is already managed by Paysworn`);
+    if (await d.store.getPact(network, pactId)) throw new HttpError(409, `pact #${pactId} is already managed by Paysworn`);
     const wallet = getAddress(prep.wallet);
     const ser = (s: unknown, role: "converter" | "payer") => {
       const o = typeof s === "string" ? JSON.parse(s) : s;
@@ -185,7 +189,9 @@ export function buildApi(d: ApiDeps) {
       webhookUrl = u.toString(); webhookSecret = newToken().token;
     }
     const now = Math.floor(Date.now() / 1000);
-    d.store.insertPact({
+    // Consume the one-time token atomically: of two racing registrations, only one gets past here.
+    if (!(await d.store.claimPrep(prep.token_hash))) throw new HttpError(409, "this registration token was already used");
+    await d.store.insertPact({
       network, pact_id: pactId, wallet, local_symbol: localSymbol,
       converter_session: convJson, payer_session: payJson,
       converter_sealed: seal(convKey, sealedBinding(network, pactId, "converter"), d.masterKey),
@@ -193,23 +199,22 @@ export function buildApi(d: ApiDeps) {
       policy: JSON.stringify(policy), baseline_pct: baseline ?? null,
       webhook_url: webhookUrl, webhook_secret_sealed: webhookSecret ? seal(webhookSecret, `${network}:pact:${pactId}:webhook`, d.masterKey) : null,
       start_at: now, created_at: now, next_check_at: now,
-    });
-    d.store.markPrepUsed(prep.token_hash);
-    d.store.addEvent({ network, pact_id: pactId, t: now, type: "registered", message: `Paysworn now manages this pact (${localSymbol}, pay window ${policy.windowSeconds}s)`,
+    }).catch(async (e) => { await d.store.releasePrep(prep.token_hash); throw e; });
+    await d.store.addEvent({ network, pact_id: pactId, t: now, type: "registered", message: `Paysworn now manages this pact (${localSymbol}, pay window ${policy.windowSeconds}s)`,
       data: JSON.stringify({ converterKey: keyHashForSessionOrKey(converter), payerKey: keyHashForSessionOrKey(payer) }), tx: null });
     d.log("info", "pact registered", { network, pactId, wallet });
     return c.json({ ok: true, network, pactId, localSymbol, policy, proofUrl: `${d.proofBaseUrl}?net=${network}&pact=${pactId}&lock=${res.payeeLock}`, webhookSecret });
   });
 
-  app.get("/api/v1/pacts/:network/:pactId", (c) => {
+  app.get("/api/v1/pacts/:network/:pactId", async (c) => {
     const network = netOf(c.req.param("network"));
-    const row = d.store.getPact(network, c.req.param("pactId"));
+    const row = await d.store.getPact(network, c.req.param("pactId"));
     if (!row) throw new HttpError(404, "Paysworn does not manage this pact");
     return c.json({
       network, pactId: row.pact_id, wallet: row.wallet, local: row.local_symbol, status: row.status, statusReason: row.status_reason,
       policy: parsePolicy(row.policy), baselineCostPct: row.baseline_pct, nextCheckAt: row.next_check_at, lastDecision: row.last_decision,
-      events: d.store.events(network, row.pact_id, 50).map((e) => ({ ...e, data: e.data ? JSON.parse(e.data) : null })),
-      receipts: d.store.receipts(network, row.pact_id).map((r) => ({ t: r.t, convertTx: r.convert_tx, payTx: r.pay_tx, ...JSON.parse(r.receipt) })),
+      events: (await d.store.events(network, row.pact_id, 50)).map((e) => ({ ...e, data: e.data ? JSON.parse(e.data) : null })),
+      receipts: (await d.store.receipts(network, row.pact_id)).map((r) => ({ t: r.t, convertTx: r.convert_tx, payTx: r.pay_tx, ...JSON.parse(r.receipt) })),
     });
   });
 

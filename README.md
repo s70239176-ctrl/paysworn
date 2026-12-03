@@ -46,7 +46,7 @@ flowchart LR
 |---|---|
 | `site/` | The public site (Vite, multi-page, one design system): landing page at `/`, onboarding app at `/app/`, payee proof page at `/proof/`. Light and dark themes, self-hosted fonts, works down to 320px |
 | `site/app/` | Onboarding app. Passkey wallet create and recover, funding with a QR code, the pact form with live Textile quotes, a live pact certificate, the mandate review, resumable signing, a live agent timeline, receipts, and Stop payments (fee quoted before any signature) |
-| `src/service/` | Always-on agent service (Hono + Node's built-in SQLite). Session keys are AES-256-GCM sealed and row-bound; a one-time registration token plus onchain verification gates every registration; a scheduler with error back-off; an event log and signed webhooks |
+| `src/service/` | Always-on agent service (Hono + libSQL: a local SQLite file in development, hosted Turso in production). Session keys are AES-256-GCM sealed and row-bound; a one-time registration token plus onchain verification gates every registration; a scheduler with error back-off; an event log and signed webhooks |
 | `src/engine.ts` | Pure decision engine: pay window, optimal stopping, owner target and floor, every limit. Fully unit-tested |
 | `src/agent.ts` | Snapshot → decide → act, with firm quotes re-checked against the same limits before sending |
 | `src/textile.ts` | Textile RFQ v2 venue (live partner key) with quote guards |
@@ -129,6 +129,8 @@ On testnet the app offers "Get test funds", plus a clearly labelled temporary in
 **Tests:** `npm run typecheck && npm test` (53 unit tests) and `cd contracts && forge test` (17, including fuzzing).
 
 **Site build (Vercel):** `npm run build:site` produces `dist/`: the landing page at `/`, the app at `/app/` and the proof page at `/proof/`. Contract addresses are compiled in from `deployments/*.json`. Old proof links of the form `/?net=…&pact=…` redirect to `/proof/`.
+
+**Hosting (free):** the agent service runs on a free Render web service, deployed from this repo by `node --env-file=.env scripts/render-deploy.mjs`. Free instances have no persistent disk, so state lives in a free hosted libSQL database (Turso, `PAYSWORN_DB=libsql://…`). The service pings its own health URL every 10 minutes so it isn't idled. The site on Vercel reaches it through the build-time `VITE_API_BASE`.
 
 **Mainnet:** follow [`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md).
 

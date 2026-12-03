@@ -21,9 +21,12 @@ const log = (level: "info" | "warn" | "error", msg: string, data?: Record<string
 const key = masterKey();
 const networks = (process.env.PAYSWORN_NETWORKS ?? "testnet").split(",").map((s) => s.trim()).filter(Boolean) as NetworkName[];
 for (const n of networks) if (!NETWORKS[n]) throw new Error(`unknown network ${n}`);
-const dbPath = process.env.PAYSWORN_DB ?? "./data/paysworn.db";
-mkdirSync(dirname(dbPath), { recursive: true });
-const store = new Store(dbPath);
+// PAYSWORN_DB: a local path (development) or a hosted libSQL/Turso URL with PAYSWORN_DB_TOKEN (production, so
+// state survives hosts whose disks are wiped on restart).
+const dbPath = process.env.PAYSWORN_DB?.trim() || "./data/paysworn.db";
+const hostedDb = /^(libsql|https?|wss?):/.test(dbPath);
+if (!hostedDb) mkdirSync(dirname(dbPath.replace(/^file:/, "")), { recursive: true });
+const store = await Store.open(dbPath, process.env.PAYSWORN_DB_TOKEN?.trim());
 const states = new Map<NetworkName, ReturnType<typeof loadState>>();
 const state = (n: NetworkName) => { if (!states.has(n)) states.set(n, loadState(NETWORKS[n])); return states.get(n)!; };
 
@@ -34,6 +37,16 @@ const app = buildApi({
   proofBaseUrl: process.env.PAYSWORN_PROOF_URL ?? "http://127.0.0.1:5182/proof/",
 });
 const port = Number(process.env.PORT ?? 5181);
-serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "127.0.0.1" }, () => log("info", "paysworn agent service up", { port, networks, db: dbPath }));
+serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "127.0.0.1" }, () => log("info", "paysworn agent service up", { port, networks, db: hostedDb ? "hosted" : dbPath }));
 scheduler.start(Number(process.env.PAYSWORN_TICK_MS ?? 5000));
+
+// Keep-alive for hosts that idle a service without inbound traffic (Render's free tier sleeps after 15 minutes,
+// which would stop the agent mid-schedule). The service calls its own public health URL every 10 minutes.
+// KEEPALIVE_URL overrides; on Render, RENDER_EXTERNAL_URL is set automatically. Off when neither is set.
+const keepAliveUrl = process.env.KEEPALIVE_URL?.trim() || (process.env.RENDER_EXTERNAL_URL ? `${process.env.RENDER_EXTERNAL_URL.replace(/\/$/, "")}/api/v1/health` : "");
+if (keepAliveUrl) {
+  const ping = () => fetch(keepAliveUrl, { signal: AbortSignal.timeout(20_000) }).catch((e) => log("warn", "keep-alive ping failed", { error: String(e) }));
+  setInterval(ping, 10 * 60_000).unref();
+  log("info", "keep-alive on", { everyMinutes: 10 });
+}
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { scheduler.stop(); store.db.close(); process.exit(0); });
