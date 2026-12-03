@@ -35,6 +35,7 @@ const envVars = [
   ["TESTNET_OPERATOR_PRIVATE_KEY", need("TESTNET_OPERATOR_PRIVATE_KEY")],
   ["TEXTILE_API_KEY", need("TEXTILE_API_KEY")],
   ...(process.env.RENDER_CLIENT_IP_HEADER?.trim() ? [["CLIENT_IP_HEADER", process.env.RENDER_CLIENT_IP_HEADER.trim()]] : []),
+  ...(process.env.DEBUG_IP_HEADERS === "1" ? [["DEBUG_IP_HEADERS", "1"]] : []),
 ].map(([key, value]) => ({ key, value }));
 
 async function call(method, path, body) {

@@ -85,6 +85,10 @@ export function buildApi(d: ApiDeps) {
   });
   const netOf = (v: unknown): NetworkName => { if (typeof v !== "string" || !d.networks.includes(v as NetworkName)) throw new HttpError(400, `network must be one of ${d.networks.join(", ")}`); return v as NetworkName; };
 
+  // Off by default. When a deployment sets DEBUG_IP_HEADERS=1, echoes the caller's own forwarding headers, to
+  // find which one the host's proxy sets reliably (then named in CLIENT_IP_HEADER). Returns only the caller's data.
+  if (process.env.DEBUG_IP_HEADERS === "1") app.get("/api/v1/debug/ip", (c) => c.json(Object.fromEntries(
+    ["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "true-client-ip", "x-client-ip", "forwarded"].map((h) => [h, c.req.header(h) ?? null]))));
   app.get("/api/v1/health", async (c) => c.json({ ok: true, networks: d.networks, activePacts: await d.store.activeCount() }));
 
   app.get("/api/v1/config", (c) => {
