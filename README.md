@@ -2,7 +2,7 @@
 
 **Paysworn pays the people you owe exact pesos, rupiah or naira, on time, at the best Textile price inside the pay window.** The money stays in your own dollar wallet. Each payment runs under a mandate the payee can check onchain, with agent keys that can't pay anyone else.
 
-**Live site: https://paysworn.vercel.app** · [a testnet pact on the proof page](https://paysworn.vercel.app/proof/?net=testnet&pact=7)
+**Live site: https://paysworn.vercel.app** (app at [/app/](https://paysworn.vercel.app/app/), testnet) · agent service https://paysworn-agent.onrender.com · [a pact the hosted agent paid, then its owner stopped](https://paysworn.vercel.app/proof/?net=testnet&pact=8)
 
 Paysworn is built on Celo for the **Agents Open for Business** hackathon and enters two tracks: **Stablecoin Corridors (Textile FX)** and **Altana Smart Agentic Wallets**.
 
@@ -130,7 +130,7 @@ On testnet the app offers "Get test funds", plus a clearly labelled temporary in
 
 **Site build (Vercel):** `npm run build:site` produces `dist/`: the landing page at `/`, the app at `/app/` and the proof page at `/proof/`. Contract addresses are compiled in from `deployments/*.json`. Old proof links of the form `/?net=…&pact=…` redirect to `/proof/`.
 
-**Hosting (free):** the agent service runs on a free Render web service, deployed from this repo by `node --env-file=.env scripts/render-deploy.mjs`. Free instances have no persistent disk, so state lives in a free hosted libSQL database (Turso, `PAYSWORN_DB=libsql://…`). The service pings its own health URL every 10 minutes so it isn't idled. The site on Vercel reaches it through the build-time `VITE_API_BASE`.
+**Hosting (free):** the agent service runs on a free Render web service, deployed from this repo by `node --env-file=.env scripts/render-deploy.mjs`. Free instances have no persistent disk, so state lives in a free hosted libSQL database (Turso, `PAYSWORN_DB=libsql://…`). The service pings its own health URL every 10 minutes so it isn't idled. The site on Vercel reaches it through the build-time `VITE_API_BASE`. Faucet rate limits key on `CF-Connecting-IP`: on Render, the first `X-Forwarded-For` entry can be spoofed by the client, while Render's Cloudflare edge overwrites `CF-Connecting-IP` (tested).
 
 **Mainnet:** follow [`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md).
 

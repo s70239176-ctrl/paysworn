@@ -66,3 +66,15 @@ The site was rebuilt as one designed product (`site/`): landing page, onboarding
 3. **Public RPC block headers:** forno serves headers only for the last ~10,000 blocks, so the proof page dates older payments from Celo's fixed one-second block time (marked ≈). The latest payment's time comes from the contract.
 4. **A failed faucet call no longer uses up the user's quota.** If our side fails, the rate-limit hits are given back.
 5. **The proof page warns on unofficial contracts.** A `?lock=` that isn't Paysworn's PayeeLock gets a prominent warning, so a link can't pass off a look-alike contract as a verified mandate.
+
+## Hosted, end to end on the live site (3 Dec)
+
+The agent service runs on Render's free tier (https://paysworn-agent.onrender.com) with its state in a free hosted libSQL database (Turso). The site on Vercel (https://paysworn.vercel.app) talks to it. The whole flow was run on the live site with a temporary testnet wallet:
+- The test faucet sent 20 tUSD and 3 CELO; the live quote was ₦2,000 for $1.3879 (+5.82% vs the official rate).
+- **Pact #8** was created and its keys granted; the hosted agent verified the setup onchain and took it over. It converted 1.387939 tUSD into exactly ₦2,000 at 1,440.99 and paid the fixed payee: $0.13 saved against a 3.5% baseline.
+- **Stop payments:** the fee was quoted first (about 0.392 S-CELO), the Payer key was revoked, and the live proof page reads "The payer has stopped the agent".
+
+**Hosting findings:**
+1. Free Render instances have no persistent disk, so the store moved from Node's SQLite to libSQL: a local file in development, Turso in production. Registration tokens are now claimed atomically.
+2. Free instances sleep after 15 idle minutes. The service pings its own public health URL every 10 minutes.
+3. **Client IP for rate limits:** the first `X-Forwarded-For` entry is client-controlled on Render (a request sending `1.2.3.4` arrived with it first). `CF-Connecting-IP` and `True-Client-IP` are overwritten by the Cloudflare edge, and Cloudflare rejects requests that send `CF-Connecting-IP` themselves. The service keys on `CF-Connecting-IP`.
