@@ -2,6 +2,8 @@
 
 **Paysworn pays the people you owe exact pesos, rupiah or naira, on time, at the best Textile price inside the pay window.** The money stays in your own dollar wallet. Each payment runs under a mandate the payee can check onchain, with agent keys that can't pay anyone else.
 
+**Live site: https://paysworn.vercel.app** · [a testnet pact on the proof page](https://paysworn.vercel.app/proof/?net=testnet&pact=7)
+
 Paysworn is built on Celo for the **Agents Open for Business** hackathon and enters two tracks: **Stablecoin Corridors (Textile FX)** and **Altana Smart Agentic Wallets**.
 
 > **Status (1 Dec 2026):** the product runs end to end on **Celo Sepolia**, behind a designed public site (landing page, onboarding app, payee proof page): browser onboarding with a passkey wallet, the always-on multi-tenant agent, pay-window conversion at live Textile prices, payment, receipts, and an in-app revoke that stops the agent. Every step is evidenced onchain (see [`docs/REHEARSAL.md`](docs/REHEARSAL.md)). The **Textile mainnet integration** is built and checked against the live API without spending funds. The **mainnet run** is next ([`docs/MAINNET-RUNBOOK.md`](docs/MAINNET-RUNBOOK.md)). This README is updated as mainnet evidence lands.

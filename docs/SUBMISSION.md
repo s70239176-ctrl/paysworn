@@ -9,7 +9,7 @@
 **ERC-8004 agent:** mainnet `<agentId>` (testnet rehearsal: #1207 on Celo Sepolia)
 **Agent / operator wallet:** `<mainnet operator address>`
 **Altana wallet(s):** `<team demo wallet>` plus each user's own wallet (listed under Traction)
-**Proof page / app:** `<vercel URL>/` · `<vercel URL>/app/`
+**Site:** https://paysworn.vercel.app · app https://paysworn.vercel.app/app/ · proof page https://paysworn.vercel.app/proof/ (sample: [a testnet pact paid, then stopped](https://paysworn.vercel.app/proof/?net=testnet&pact=7))
 **Demo video:** `<link>`
 
 ## One-sentence value proposition
