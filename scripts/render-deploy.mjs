@@ -39,7 +39,11 @@ const envVars = [
 ].map(([key, value]) => ({ key, value }));
 
 async function call(method, path, body) {
-  const r = await fetch(`${API}${path}`, { method, headers: { authorization: `Bearer ${token}`, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  let r;
+  for (let i = 0; ; i++) { // retry brief network failures (DNS, resets); HTTP errors are not retried
+    try { r = await fetch(`${API}${path}`, { method, headers: { authorization: `Bearer ${token}`, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }); break; }
+    catch (e) { if (i >= 4) throw e; await new Promise((res) => setTimeout(res, 3000 * (i + 1))); }
+  }
   const text = await r.text();
   if (!r.ok) throw new Error(`${method} ${path} → ${r.status} ${text.slice(0, 300)}`);
   return text ? JSON.parse(text) : null;
