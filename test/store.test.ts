@@ -64,3 +64,23 @@ describe("Store (libSQL)", () => {
     expect(await s.observations("testnet", "1", 15)).toEqual([{ t: 20, rate: 1449.2 }]);
   });
 });
+
+describe("handover claim", () => {
+  it("lets exactly one handover claim an active pact, also after the scheduler ended it as cancelled", async () => {
+    const { CANCELLED_REASON } = await import("../src/service/db.js");
+    const s = await Store.open(":memory:");
+    await s.insertPact(pact("1", 100));
+    const [a, b] = await Promise.all([s.claimForHandover("testnet", "1", "replaced by pact #2"), s.claimForHandover("testnet", "1", "replaced by pact #3")]);
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+    expect((await s.getPact("testnet", "1"))?.status).toBe("ended");
+    expect(await s.claimForHandover("testnet", "1", "again")).toBe(false); // already handed over
+
+    await s.insertPact(pact("4", 100));
+    await s.setStatus("testnet", "4", "ended", CANCELLED_REASON); // the scheduler noticed the onchain cancel first
+    expect(await s.claimForHandover("testnet", "4", "replaced by pact #5")).toBe(true);
+
+    await s.insertPact(pact("6", 100));
+    await s.setStatus("testnet", "6", "stopped", "the owner revoked the Payer key");
+    expect(await s.claimForHandover("testnet", "6", "replaced")).toBe(false); // revoked keys can't be moved
+  });
+});

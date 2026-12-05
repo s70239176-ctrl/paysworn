@@ -104,3 +104,12 @@
 .danger > div:first-child { flex: 1 1 300px; }
 .danger .label { display: flex; gap: 8px; align-items: center; color: var(--bad); }
 .danger .status-line { flex-basis: 100%; margin-top: 0; }
+
+/* change payee */
+.change { margin-top: 32px; padding: 18px; border-radius: var(--r-lg); border: 1px solid var(--line-strong); background: var(--surface-2); }
+.change-head { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.change-head > div:first-child { flex: 1 1 300px; }
+.change .label { display: flex; gap: 8px; align-items: center; }
+.change-form { margin-top: 18px; display: grid; gap: 16px; }
+.change-form .field + .field, .change-form .field-row + .field { margin-top: 0; }
+#change-body:empty { display: none; }

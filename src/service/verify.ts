@@ -36,10 +36,12 @@ export function checkPermissions(role: "converter" | "payer", perms: Permission[
 
 export async function verifyRegistration(args: {
   net: NetworkConfig; res: Resources; wallet: Address; pactId: bigint; converter: Session; payer: Session;
-}): Promise<{ problems: string[]; payee?: Address; amountPerPayment?: bigint; expiry?: number }> {
+}): Promise<{ problems: string[]; payee?: Address; amountPerPayment?: bigint; expiry?: number;
+  keys: Partial<Record<"converter" | "payer", { expiry: number; caps: { token: Address; limit: bigint; period: number }[] }>> }> {
   const { net, res, wallet, pactId } = args;
   const pc = publicClient(net);
   const problems: string[] = [];
+  const keyInfo: Partial<Record<"converter" | "payer", { expiry: number; caps: { token: Address; limit: bigint; period: number }[] }>> = {};
   const now = Number((await pc.getBlock()).timestamp);
 
   for (const [role, s] of [["converter", args.converter], ["payer", args.payer]] as const)
@@ -47,7 +49,7 @@ export async function verifyRegistration(args: {
 
   let pact;
   try { pact = await pc.readContract({ address: res.payeeLock, abi: payeeLockAbi, functionName: "pact", args: [pactId] }); }
-  catch { return { problems: [...problems, `pact #${pactId} does not exist`] }; }
+  catch { return { problems: [...problems, `pact #${pactId} does not exist`], keys: keyInfo }; }
   if (getAddress(pact.payer) !== getAddress(wallet)) problems.push(`pact #${pactId} is paid by ${pact.payer}, not ${wallet}`);
   if (getAddress(pact.token) !== getAddress(res.local.address)) problems.push(`pact pays ${pact.token}, not ${res.local.symbol}`);
   if (pact.cancelled) problems.push("pact is cancelled");
@@ -70,8 +72,9 @@ export async function verifyRegistration(args: {
       pc.readContract({ address: wallet, abi: accountAbi, functionName: "spendInfos", args: [kh] }),
     ]);
     problems.push(...checkPermissions(role, packed.map(decodePacked), res));
+    keyInfo[role] = { expiry: k.expiry, caps: spends.map((x) => ({ token: getAddress(x.token), limit: x.limit, period: Number(x.period) })) };
     if (!spends.some((x) => x.token.toLowerCase() === token.address.toLowerCase() && x.limit > 0n))
       problems.push(`${role} key has no onchain spend cap on ${token.symbol}`);
   }
-  return { problems, payee: pact.payee, amountPerPayment: pact.amountPerPayment, expiry: Number(pact.expiry) };
+  return { problems, payee: pact.payee, amountPerPayment: pact.amountPerPayment, expiry: Number(pact.expiry), keys: keyInfo };
 }

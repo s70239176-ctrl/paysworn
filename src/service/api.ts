@@ -26,7 +26,7 @@ import { LOCAL_TO_FIAT, referenceRates } from "../refrate.js";
 import { EXPLORE_FRACTION, type Policy } from "../engine.js";
 import type { PayswornState } from "../state.js";
 import { newToken, open, seal, hashToken } from "./crypto.js";
-import { parsePolicy, type Store } from "./db.js";
+import { CANCELLED_REASON, parsePolicy, type Store } from "./db.js";
 import { sealedBinding } from "./scheduler.js";
 import { verifyRegistration } from "./verify.js";
 
@@ -76,7 +76,7 @@ const num = (v: unknown, name: string, min: number, max: number, optional = fals
 
 export function buildApi(d: ApiDeps) {
   const app = new Hono();
-  const prepLimit = limiter(10, 60), fundIpLimit = limiter(3, 3600), fundWalletLimit = limiter(2, 86_400), ratesLimit = limiter(60, 60);
+  const handoverLimit = limiter(10, 60), prepLimit = limiter(10, 60), fundIpLimit = limiter(3, 3600), fundWalletLimit = limiter(2, 86_400), ratesLimit = limiter(60, 60);
   app.use("/api/*", cors({ origin: (o) => (d.allowedOrigins.includes(o) ? o : null), allowMethods: ["GET", "POST"], maxAge: 600 }));
   app.onError((e, c) => {
     if (e instanceof HttpError) return c.json({ error: e.message, details: e.details }, e.status);
@@ -208,6 +208,91 @@ export function buildApi(d: ApiDeps) {
       data: JSON.stringify({ converterKey: keyHashForSessionOrKey(converter), payerKey: keyHashForSessionOrKey(payer) }), tx: null });
     d.log("info", "pact registered", { network, pactId, wallet });
     return c.json({ ok: true, network, pactId, localSymbol, policy, proofUrl: `${d.proofBaseUrl}?net=${network}&pact=${pactId}&lock=${res.payeeLock}`, webhookSecret });
+  });
+
+  // Change payee. A pact's payee is fixed onchain, so changing who gets paid means a new pact. The agent keys
+  // the owner granted are not tied to one pact (Payer may call PayeeLock.pay for pacts THIS wallet pays), so
+  // instead of granting (and paying to register) two new keys, the agent moves its keys to the new pact.
+  // Authorisation comes from the chain, not the request: the old pact must be CANCELLED (only its payer can do
+  // that) and the new one must be paid by the same wallet; then the usual onchain verification runs against
+  // the new pact, plus the keys' caps and expiry must cover it. Only one handover per old pact can succeed.
+  app.post("/api/v1/pacts/handover", async (c) => {
+    handoverLimit(ip(c));
+    const body = await c.req.json().catch(() => ({}));
+    const network = netOf(body.network);
+    const net = NETWORKS[network];
+    const fromId = String(num(body.fromPactId, "fromPactId", 0, Number.MAX_SAFE_INTEGER));
+    const toId = String(num(body.toPactId, "toPactId", 0, Number.MAX_SAFE_INTEGER));
+    if (fromId === toId) throw new HttpError(400, "the new pact must differ from the old one");
+    const row = await d.store.getPact(network, fromId);
+    if (!row) throw new HttpError(404, `Paysworn does not manage pact #${fromId}`);
+    if (row.status === "stopped") throw new HttpError(409, `pact #${fromId}'s agent keys were revoked; set up the new pact with new keys`);
+    if (await d.store.getPact(network, toId)) throw new HttpError(409, `pact #${toId} is already managed by Paysworn`);
+    const wallet = getAddress(row.wallet);
+
+    const st = d.state(network);
+    const lock = resources(net, st, row.local_symbol).payeeLock;
+    const pactAbi = parseAbi(["function pact(uint256) view returns ((address payer,address payee,address token,uint128 amountPerPayment,uint32 minInterval,uint64 expiry,uint64 lastPaidAt,uint32 paymentsMade,bool cancelled))"]);
+    const pc = publicClient(net);
+    // The owner calls this seconds after their transaction; public RPCs can lag a block or two behind it, so
+    // re-read for up to ~15 s before deciding the old pact isn't cancelled or the new one doesn't exist.
+    const read = () => Promise.all([
+      pc.readContract({ address: lock, abi: pactAbi, functionName: "pact", args: [BigInt(fromId)] }).catch(() => null),
+      pc.readContract({ address: lock, abi: pactAbi, functionName: "pact", args: [BigInt(toId)] }).catch(() => null),
+    ]);
+    let [oldP, newP] = await read();
+    for (let i = 0; i < 5 && !(oldP?.cancelled && newP && getAddress(newP.payer) !== "0x0000000000000000000000000000000000000000"); i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      [oldP, newP] = await read();
+    }
+    if (!oldP || getAddress(oldP.payer) !== wallet) throw new HttpError(422, `pact #${fromId} is not paid by ${wallet}`);
+    if (!oldP.cancelled) throw new HttpError(422, `pact #${fromId} is not cancelled onchain; the payer cancels it in the same transaction that creates the new pact`);
+    if (!newP || getAddress(newP.payer) === "0x0000000000000000000000000000000000000000") throw new HttpError(422, `pact #${toId} does not exist`);
+    if (getAddress(newP.payer) !== wallet) throw new HttpError(422, `pact #${toId} is paid by ${newP.payer}, not ${wallet}`);
+    const localSymbol = supportedLocals(net).find((s) => resources(net, st, s).local.address.toLowerCase() === newP.token.toLowerCase());
+    if (!localSymbol) throw new HttpError(422, `pact #${toId} pays ${newP.token}, which Paysworn does not support on ${network}`);
+    const res = resources(net, st, localSymbol);
+
+    const convKey = open(row.converter_sealed, sealedBinding(network, fromId, "converter"), d.masterKey) as Hex;
+    const payKey = open(row.payer_sealed, sealedBinding(network, fromId, "payer"), d.masterKey) as Hex;
+    const converter = loadSession(row.converter_session, convKey), payer = loadSession(row.payer_session, payKey);
+    const v = await verifyRegistration({ net, res, wallet, pactId: BigInt(toId), converter, payer });
+    const problems = [...v.problems];
+    // The existing keys must cover the new pact: same token caps, enough per period, and alive until it ends.
+    const payCap = v.keys.payer?.caps.find((x) => x.token.toLowerCase() === res.local.address.toLowerCase());
+    if (payCap && payCap.limit < newP.amountPerPayment) problems.push(`the Payer key's cap (${payCap.limit}) is below the new amount (${newP.amountPerPayment}); lower the amount or set up new keys`);
+    for (const role of ["converter", "payer"] as const) {
+      const e = v.keys[role]?.expiry;
+      if (e && Number(newP.expiry) > e) problems.push(`the new pact ends after the ${role} key expires (${new Date(e * 1000).toISOString()}); end it by then`);
+    }
+    if (problems.length) throw new HttpError(422, "onchain verification failed", problems);
+
+    const interval = Number(newP.minInterval);
+    const old = parsePolicy(row.policy);
+    const policy: Policy = {
+      windowSeconds: num(body.policy?.windowSeconds ?? Math.min(old.windowSeconds, Math.max(0, interval - 60)), "policy.windowSeconds", 0, Math.max(0, interval - 60))!,
+      targetRate: num(body.policy?.targetRate ?? old.targetRate, "policy.targetRate", 0, 1e12, true),
+      floorRate: num(body.policy?.floorRate ?? old.floorRate, "policy.floorRate", 0, 1e12, true),
+    };
+    if (policy.targetRate !== undefined && policy.floorRate !== undefined && policy.targetRate < policy.floorRate) throw new HttpError(400, "targetRate must be ≥ floorRate");
+    const baseline = num(body.baselineCostPct ?? row.baseline_pct ?? undefined, "baselineCostPct", 0, 50, true);
+    const webhookSecret = row.webhook_secret_sealed ? open(row.webhook_secret_sealed, `${network}:pact:${fromId}:webhook`, d.masterKey) : null;
+
+    const now = Math.floor(Date.now() / 1000);
+    if (!(await d.store.claimForHandover(network, fromId, `replaced by pact #${toId}`))) throw new HttpError(409, `pact #${fromId} was already handed over`);
+    await d.store.insertPact({
+      network, pact_id: toId, wallet, local_symbol: localSymbol,
+      converter_session: row.converter_session, payer_session: row.payer_session,
+      converter_sealed: seal(convKey, sealedBinding(network, toId, "converter"), d.masterKey),
+      payer_sealed: seal(payKey, sealedBinding(network, toId, "payer"), d.masterKey),
+      policy: JSON.stringify(policy), baseline_pct: baseline ?? null,
+      webhook_url: row.webhook_url, webhook_secret_sealed: webhookSecret ? seal(webhookSecret, `${network}:pact:${toId}:webhook`, d.masterKey) : null,
+      start_at: now, created_at: now, next_check_at: now,
+    }).catch(async (e) => { await d.store.setStatus(network, fromId, "ended", CANCELLED_REASON); throw e; });
+    await d.store.addEvent({ network, pact_id: fromId, t: now, type: "stopped", message: `the payer replaced this pact with pact #${toId} (new payee); no further payments here`, data: null, tx: null });
+    await d.store.addEvent({ network, pact_id: toId, t: now, type: "registered", message: `Paysworn now manages this pact with the agent keys moved from pact #${fromId} (${localSymbol}, pay window ${policy.windowSeconds}s)`, data: null, tx: null });
+    d.log("info", "pact handed over", { network, from: fromId, to: toId, wallet });
+    return c.json({ ok: true, network, pactId: toId, replaced: fromId, localSymbol, policy, proofUrl: `${d.proofBaseUrl}?net=${network}&pact=${toId}&lock=${res.payeeLock}` });
   });
 
   app.get("/api/v1/pacts/:network/:pactId", async (c) => {

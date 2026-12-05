@@ -27,6 +27,7 @@ export interface PactParams {
 const erc20 = parseAbi(["function approve(address,uint256) returns (bool)", "function allowance(address,address) view returns (uint256)"]);
 const lockAbi = parseAbi([
   "function createPact(address payee,address token,uint128 amountPerPayment,uint32 minInterval,uint64 expiry) returns (uint256)",
+  "function cancelPact(uint256 pactId)",
   "event PactCreated(uint256 indexed pactId,address indexed payer,address indexed payee,address token,uint256 amountPerPayment,uint256 minInterval,uint256 expiry)",
 ]);
 const PERIOD_SECONDS = { hour: 3600, day: 86_400, week: 7 * 86_400, month: 31 * 86_400 } as const;
@@ -79,6 +80,21 @@ export async function ownerSetupCalls(pc: PublicClient, net: NetworkInfo, wallet
     { to: net.payeeLock, data: encodeFunctionData({ abi: lockAbi, functionName: "createPact", args: [p.payee, p.local.address, p.amountPerPayment, p.intervalSeconds, BigInt(pl.expiry)] }) },
   ];
 }
+
+/**
+ * Change payee, step 1 (one owner intent): cancel the old pact and set up the new one (bounded allowances +
+ * createPact), atomically. The new pact must fit the agent keys already granted: same local token, at most the
+ * old amount per payment (the Payer key's cap), and ending before the keys expire.
+ */
+export async function changePayeeCalls(pc: PublicClient, net: NetworkInfo, wallet: Address, fromPactId: bigint, p: PactParams, pl: ReturnType<typeof plan>) {
+  return [
+    { to: net.payeeLock, data: encodeFunctionData({ abi: lockAbi, functionName: "cancelPact", args: [fromPactId] }) },
+    ...(await ownerSetupCalls(pc, net, wallet, p, pl)),
+  ];
+}
+
+/** Longest whole-day duration for a new pact that still ends before keys expiring at `keyExpiry`. */
+export const daysUntil = (keyExpiry: number, nowS = Math.floor(Date.now() / 1000)) => Math.floor((keyExpiry - nowS) / 86_400);
 
 export function pactIdFromReceipt(logs: Parameters<typeof parseEventLogs>[0]["logs"]): bigint {
   const [ev] = parseEventLogs({ abi: lockAbi, logs, eventName: "PactCreated" });
@@ -171,6 +187,9 @@ export const agentApi = {
     api<{ dollarsNeeded: number; rate: number; reference: { rate: number; source: string; kind: string; vsReferencePct: number } | null }>(base, `/api/v1/rates?network=${network}&local=${local}&amount=${amount}`),
   prepare: (base: string, network: string, wallet: Address) =>
     api<{ token: string; converter: { publicKey: Hex; address: Address }; payer: { publicKey: Hex; address: Address } }>(base, "/api/v1/sessions/prepare", { network, wallet }),
+  /** Change payee, step 2: the agent moves its keys from the cancelled pact to the new one, after checking onchain. */
+  handover: (base: string, body: { network: string; fromPactId: string; toPactId: string; policy?: unknown; baselineCostPct?: number }) =>
+    api<{ ok: true; pactId: string; replaced: string; proofUrl: string }>(base, "/api/v1/pacts/handover", body),
   register: (base: string, body: unknown) => api<{ ok: true; pactId: string; proofUrl: string; webhookSecret?: string }>(base, "/api/v1/pacts/register", body),
   pact: (base: string, network: string, pactId: string) => api<{ status: string; events: { type: string; message: string; tx: string | null; t: number }[]; receipts: Record<string, unknown>[]; nextCheckAt: number; lastDecision: string | null }>(base, `/api/v1/pacts/${network}/${pactId}`),
 };

@@ -43,6 +43,9 @@ const SCHEMA = [
     convert_tx TEXT, pay_tx TEXT NOT NULL UNIQUE, receipt TEXT NOT NULL)`,
 ];
 
+/** The reason the scheduler records when the payer cancels a pact onchain (see engine.decide). */
+export const CANCELLED_REASON = "the payer cancelled this pact";
+
 /** A path or URL → a libSQL URL: "./data/x.db" → "file:./data/x.db"; libsql://, https://, file: pass through. */
 export const dbUrl = (pathOrUrl: string) => (/^(file:|libsql:|https?:|wss?:)/.test(pathOrUrl) ? pathOrUrl : `file:${pathOrUrl}`);
 
@@ -97,6 +100,18 @@ export class Store {
   async schedule(network: string, pactId: string, nextCheckAt: number, lastDecision: string | null, failCount: number) {
     await this.run("UPDATE pacts SET next_check_at = ?, last_decision = ?, fail_count = ? WHERE network = ? AND pact_id = ?", [nextCheckAt, lastDecision, failCount, network, pactId]);
   }
+  /**
+   * Claims a managed pact for handover to a new pact, atomically: only one handover can win. Accepts a pact the
+   * agent still runs, or one it already ended because the payer cancelled it onchain.
+   */
+  async claimForHandover(network: string, pactId: string, reason: string): Promise<boolean> {
+    const r = await this.run(
+      `UPDATE pacts SET status = 'ended', status_reason = ? WHERE network = ? AND pact_id = ?
+         AND (status = 'active' OR (status = 'ended' AND status_reason = ?))`,
+      [reason, network, pactId, CANCELLED_REASON]);
+    return r.rowsAffected === 1;
+  }
+
   async setStatus(network: string, pactId: string, status: PactRow["status"], reason: string) {
     await this.run("UPDATE pacts SET status = ?, status_reason = ? WHERE network = ? AND pact_id = ?", [status, reason, network, pactId]);
   }

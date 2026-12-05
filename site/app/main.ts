@@ -2,7 +2,8 @@
 // runs). Nothing secret is stored in the browser: the passkey lives in the OS keychain, session private keys
 // live (sealed) in the agent service, and localStorage keeps only progress (addresses, pact id, the one-time
 // registration token, key-free sessions).
-import { CELO, createClient, type PasskeySigner } from "@altananetwork/sdk";
+import { CELO, createClient, NATIVE_TOKEN, type PasskeySigner } from "@altananetwork/sdk";
+import { changePayeeSection, mountChangePayee, type StoredPact } from "./changePayee.js";
 import { createPublicClient, formatEther, formatUnits, getAddress, http, isAddress, parseAbi, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { passkeyName, relayKnowsWallet, rememberPasskeyWallet, signInWithPasskey } from "./passkeyWallets.js";
 import { agentApi, grantBoth, ownerSetupCalls, pactIdFromReceipt, plan, quoteGrantCost, quoteRevokeCost, revokePayer, type NetworkInfo, type PactParams } from "../../src/onboard.js";
@@ -44,6 +45,7 @@ interface Progress {
   grants?: { converterSession: unknown; payerSession: unknown; converterTx?: string; payerTx?: string };
   proofUrl?: string;
   revokedTx?: string;
+  pendingHandover?: StoredPact["pendingHandover"];
 }
 const pKey = () => `paysworn:${network}:${wallet?.address ?? "none"}`;
 const loadProgress = (): Progress => { try { return JSON.parse(localStorage.getItem(pKey()) ?? "{}"); } catch { return {}; } };
@@ -566,11 +568,19 @@ function viewDone() {
         <div id="receipts"><div class="empty-small">${icon("receipt")}<span>No payments yet. Each payment gets a receipt with the rate you got against the official rate.</span></div></div>
       </section>
     </div>
+    ${changePayeeSection(p as StoredPact)}
     <section class="danger">
       <div><div class="label">${icon("stop")} Stop payments</div><p class="small muted">Revokes the Payer key in one transaction, and all future payments stop. To start again you'd set up a new pact.</p></div>
       <button class="btn btn-danger-outline" id="revoke" type="button" ${p.revokedTx ? "disabled" : ""}>${p.revokedTx ? `${icon("check")} Payer key revoked` : `${icon("stop")} Stop payments`}</button>
       <div id="msg" class="status-line" role="status">${p.revokedTx ? banner("ok", "checkCircle", `<p>Payer key revoked · ${txLink(c.explorer, p.revokedTx)}</p>`) : ""}</div>
     </section>`);
+
+  mountChangePayee({
+    api: API, network, net: c as unknown as NetworkInfo & { explorer: string }, wallet: wallet!, signer, pc: () => pc() as never,
+    execute: (calls) => altana().execute({ wallet: wallet!, signer: signer!, calls, feeToken: NATIVE_TOKEN }) as never,
+    progress: p as StoredPact, save: (np) => saveProgress(np as Progress), banner, busy, reload: () => go("Done"),
+    minConversionUsd: MIN_CONVERSION_USD,
+  });
 
   $("#revoke").onclick = async () => {
     if (!signer) { $("#msg").innerHTML = banner("warn", "warn", `<p>Sign in with your passkey first.</p>`); return; }
