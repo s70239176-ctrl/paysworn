@@ -49,20 +49,29 @@ let gap = 0, gapAt = from;
 for (let i = 1; i < marks.length; i++) if (marks[i] - marks[i - 1] > gap) { gap = marks[i] - marks[i - 1]; gapAt = marks[i - 1]; }
 const gapMin = Math.round(gap / 60_000);
 
-let health = "unreachable", healthy = false;
-try {
-  const t0 = Date.now();
-  const r = await fetch(HEALTH, { signal: AbortSignal.timeout(60_000) });
-  const j = await r.json();
-  healthy = r.ok && j.ok === true;
-  health = `${healthy ? "ok" : `HTTP ${r.status}`} in ${((Date.now() - t0) / 1000).toFixed(1)}s, ${j.activePacts ?? "?"} active pacts`;
-} catch (e) { health = `unreachable (${String(e.message ?? e).slice(0, 60)})`; }
+// One public health call, retried: a computer just waking up often fails DNS for a few seconds. If this machine
+// can't resolve names at all, that's a local network issue, not the agent's: the logs above still decide.
+let health = "unreachable", healthy = false, localNetwork = false;
+for (let i = 0; i < 4 && !healthy; i++) {
+  if (i) await new Promise((res) => setTimeout(res, 10_000));
+  try {
+    const t0 = Date.now();
+    const r = await fetch(HEALTH, { signal: AbortSignal.timeout(60_000) });
+    const j = await r.json();
+    healthy = r.ok && j.ok === true; localNetwork = false;
+    health = `${healthy ? "ok" : `HTTP ${r.status}`} in ${((Date.now() - t0) / 1000).toFixed(1)}s, ${j.activePacts ?? "?"} active pacts`;
+  } catch (e) {
+    const code = e?.cause?.code ?? "";
+    localNetwork = code === "ENOTFOUND" || code === "EAI_AGAIN";
+    health = localNetwork ? "not checked (this computer couldn't resolve the address: local network)" : `unreachable (${String(e?.message ?? e).slice(0, 60)})`;
+  }
+}
 
 const problems = [
   gapMin > MAX_GAP_MIN && `${gapMin} min without a keep-alive ping after ${hhmm(gapAt)} (the service may have slept)`,
   unexplained.length && `restarted without a deploy at ${unexplained.map(hhmm).join(", ")}`,
   fails.length && `${fails.length} failed keep-alive ping${fails.length > 1 ? "s" : ""}`,
-  !healthy && `health check ${health}`,
+  !healthy && !localNetwork && `health check ${health}`,
 ].filter(Boolean);
 const summary = `${pings.length} pings in ${windowH} h, longest gap ${gapMin} min, ${boots.length ? `${boots.length} restart(s), ${unexplained.length} unexplained` : "no restarts"}, ${errors.length} agent error(s), health ${health}`;
 console.log(problems.length ? `PROBLEM: ${problems.join("; ")}. (${summary})` : `OK: ${summary}`);
