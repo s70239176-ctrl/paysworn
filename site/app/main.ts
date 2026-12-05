@@ -13,6 +13,8 @@ import "./app.css";
 
 const API = AGENT_API ?? "";
 const ATTRIBUTION_CODE = "celo_5dd113c1f89b";
+/** Textile's minimum conversion is $1; 3% headroom so a rate move before payment can't drop under it. */
+const MIN_CONVERSION_USD = 1.03;
 const STEPS = [["Wallet", "wallet"], ["Fund", "coins"], ["Pact", "scroll"], ["Sign", "pen"], ["Done", "badge"]] as const satisfies readonly (readonly [string, IconName])[];
 type Step = (typeof STEPS)[number][0];
 type Cfg = Awaited<ReturnType<typeof agentApi.config>>[string];
@@ -378,6 +380,15 @@ function viewPact() {
             <div><div class="quote-k">Rate</div><div class="quote-v num">${esc(rateFmt(r.rate))}</div><div class="quote-s">${esc(local().symbol)} per $1</div></div>
             ${ref ? `<div><div class="quote-k">vs official rate</div><div class="quote-v num ${ref.vsReferencePct >= 0 ? "ok-text" : "warn-text"}">${esc(pct(ref.vsReferencePct))}</div><div class="quote-s">${esc(ref.source)}</div></div>` : ""}
           </div><p class="tiny muted quote-foot">${icon("info")} Live Textile FX quote. The agent re-quotes at payment time and only converts within your limits.</p>`;
+        // Textile fills conversions of at least $1. Ask for a 3% margin so a small rate move by payment time
+        // can't push the conversion under the minimum (the quote would then be refused when the payment is due).
+        if (!isTestnet() && r.dollarsNeeded < MIN_CONVERSION_USD) {
+          const minLocal = Math.ceil(MIN_CONVERSION_USD * r.rate);
+          $("#quote").insertAdjacentHTML("beforeend", `<div style="margin-top:10px">${banner("warn", "warn", `<p><b>Below Textile's minimum.</b> Each conversion must be at least $1, so pay at least <b>${esc(money(minLocal, local().symbol, 0))}</b> per payment.</p>`)}</div>`);
+          $<HTMLButtonElement>("#next").disabled = true;
+          syncDraft();
+          return;
+        }
         $<HTMLButtonElement>("#next").disabled = false;
         syncDraft();
       } catch (e) { if (mine === seq) $("#quote").innerHTML = `<div class="quote-row bad-text small">${icon("alert")} ${esc(explain(e))}</div>`; }
@@ -410,6 +421,7 @@ function viewPact() {
       target !== undefined && floor !== undefined && target < floor && "The target rate must be at least the floor.",
       baseline !== undefined && !(baseline >= 0 && baseline <= 50) && "Your current cost must be between 0 and 50%.",
       !live && "Wait for the live price.",
+      !isTestnet() && live && live.dollarsNeeded < MIN_CONVERSION_USD && "Each payment must convert at least $1 (Textile's minimum): raise the amount.",
     ].filter((x): x is string => !!x);
     if (errs.length) {
       $("#msg").innerHTML = `<div style="margin-top:18px">${banner("bad", "alert", `<p><b>Please fix ${errs.length === 1 ? "this" : "these"} first:</b></p><ul class="errs">${errs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`)}</div>`;

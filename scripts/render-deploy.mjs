@@ -26,7 +26,7 @@ if (!master) {
 const envVars = [
   ["NODE_VERSION", "24"],
   ["HOST", "0.0.0.0"],
-  ["PAYSWORN_NETWORKS", "testnet"],
+  ["PAYSWORN_NETWORKS", process.env.RENDER_NETWORKS?.trim() || "testnet"], // mainnet needs no private key on the host
   ["PAYSWORN_APP_ORIGINS", SITE],
   ["PAYSWORN_PROOF_URL", `${SITE}/proof/`],
   ["PAYSWORN_DB", need("TURSO_DATABASE_URL")],
