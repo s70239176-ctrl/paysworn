@@ -9,7 +9,7 @@
 **ERC-8004 agent:** mainnet **#10258** on `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([registration tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f)) (testnet rehearsal: #1207 on Celo Sepolia)
 **Agent / operator wallet:** `0x2E87201e83796863Ee3e68700e2c3207C18cd69D` · **PayeeLock (mainnet):** [`0x67cfb876be035437816a01e1522d6813d7237ba3`](https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3)
 **Altana wallet(s):** `<team demo wallet>` plus each user's own wallet (listed under Traction)
-**Site:** https://paysworn.vercel.app · app https://paysworn.vercel.app/app/ · proof page https://paysworn.vercel.app/proof/ · agent service https://paysworn-agent.onrender.com (sample: [a pact the hosted agent paid, then its owner stopped](https://paysworn.vercel.app/proof/?net=testnet&pact=8))
+**Site:** https://paysworn.vercel.app · app https://paysworn.vercel.app/app/ · proof page https://paysworn.vercel.app/proof/ · agent service https://paysworn-agent.onrender.com (Celo mainnet only)
 **Demo video:** `<link>`
 
 ## One-sentence value proposition

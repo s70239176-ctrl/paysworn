@@ -2,7 +2,7 @@
 
 **Paysworn pays the people you owe exact pesos, rupiah or naira, on time, at the best Textile price inside the pay window.** The money stays in your own dollar wallet. Each payment runs under a mandate the payee can check onchain, with agent keys that can't pay anyone else.
 
-**Live site: https://paysworn.vercel.app** (app at [/app/](https://paysworn.vercel.app/app/), testnet) · agent service https://paysworn-agent.onrender.com · [a pact the hosted agent paid, then its owner stopped](https://paysworn.vercel.app/proof/?net=testnet&pact=8)
+**Live on Celo mainnet: https://paysworn.vercel.app** (app at [/app/](https://paysworn.vercel.app/app/), proof page at [/proof/](https://paysworn.vercel.app/proof/)) · agent service https://paysworn-agent.onrender.com · ERC-8004 agent [#10258](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f) · PayeeLock [`0x67cf…7ba3`](https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3)
 
 Paysworn is built on Celo for the **Agents Open for Business** hackathon and enters two tracks: **Stablecoin Corridors (Textile FX)** and **Altana Smart Agentic Wallets**.
 
@@ -97,7 +97,7 @@ Design choices behind this:
 
 ## Try it
 
-**Testnet (Celo Sepolia)** needs Node 22+, Foundry and a `.env` copied from `.env.example`:
+**Local rehearsal on testnet (for development only; the public site and hosted agent are Celo mainnet only)** needs Node 22+, Foundry and a `.env` copied from `.env.example`:
 
 ```bash
 npm install
