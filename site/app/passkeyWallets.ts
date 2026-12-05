@@ -60,3 +60,22 @@ export async function signInWithPasskey(onStep: (msg: string) => void): Promise<
   remember({ address: first.address, id: first.cred.id, publicKey, createdAt: Date.now() });
   return { wallet: { address: first.address }, signer: signerFromPasskey({ kind: "webauthn", id: first.cred.id, publicKey }), prompts: 2 };
 }
+
+/**
+ * Whether Altana's relay for this network holds the wallet's setup. A wallet's address is the same on every
+ * network, but its setup (EIP-7702 authorization + admin key) is stored only by the relay of the network it
+ * was created on, and points at that network's account contracts. A wallet made on testnet therefore cannot
+ * act on mainnet: funds sent to it there are stranded. "known": the relay has it (or it's already live);
+ * "unknown": it doesn't, so don't fund it here; "error": couldn't tell.
+ */
+export async function relayKnowsWallet(relayUrl: string, chainId: number, address: Address): Promise<"known" | "unknown" | "error"> {
+  try {
+    const r = await fetch(relayUrl, {
+      method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "wallet_getKeys", params: [{ address, chainIds: [`0x${chainId.toString(16)}`] }] }),
+    });
+    const j = (await r.json()) as { result?: Record<string, unknown[]>; error?: { message?: string } };
+    if (j.result) return Object.values(j.result).some((keys) => Array.isArray(keys) && keys.length > 0) ? "known" : "unknown";
+    return /not delegated/i.test(j.error?.message ?? "") ? "unknown" : "error";
+  } catch { return "error"; }
+}

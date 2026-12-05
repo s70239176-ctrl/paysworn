@@ -4,7 +4,7 @@
 // registration token, key-free sessions).
 import { CELO, CELO_SEPOLIA, createClient, createHeadlessPasskey, type PasskeySigner } from "@altananetwork/sdk";
 import { createPublicClient, formatEther, formatUnits, getAddress, http, isAddress, parseAbi, parseEther, parseUnits, type Address, type Hex } from "viem";
-import { passkeyName, rememberPasskeyWallet, signInWithPasskey } from "./passkeyWallets.js";
+import { passkeyName, relayKnowsWallet, rememberPasskeyWallet, signInWithPasskey } from "./passkeyWallets.js";
 import { agentApi, grantBoth, ownerSetupCalls, pactIdFromReceipt, plan, quoteGrantCost, quoteRevokeCost, revokePayer, type NetworkInfo, type PactParams } from "../../src/onboard.js";
 import {
   $, AGENT_API, addrLink, confirmDialog, REPO, SAMPLE_PROOF, copyButton, currency, day, esc, every, explain, icon, money, mountChrome, pct, qrSvg, rateFmt, relative, seal,
@@ -175,6 +175,9 @@ function altana() {
   return client;
 }
 function viewWallet() {
+  const netNote = isTestnet()
+    ? banner("warn", "warn", `<p><b>You're on the testnet.</b> Wallets made here use test money only and can't hold real funds. For real payments, switch the network (top right) to <b>Celo mainnet</b> first.</p>`)
+    : banner("info", "info", `<p><b>You're on Celo mainnet:</b> real money. Each wallet works only on the network it was created on.</p>`);
   show(`${head("Step 1 · Wallet", "Your own dollar wallet", "Paysworn pays from <b>your</b> smart wallet. A passkey on this device protects it: Face ID, a fingerprint, Windows Hello or a PIN. There's no seed phrase, and nobody else can move your money, Paysworn included.")}
     <div class="options">
       <button class="option primary" id="create" type="button">
@@ -188,7 +191,8 @@ function viewWallet() {
         <span class="od">Use the passkey you made before, and pick up where you left off. Each Paysworn passkey opens its own wallet.</span>
       </button>
     </div>
-    <div id="passkey-warn" class="stack" style="margin-top:16px"></div>
+    <div style="margin-top:16px">${netNote}</div>
+    <div id="passkey-warn" class="stack" style="margin-top:12px"></div>
     <div id="msg" class="status-line" role="status"></div>
     ${isTestnet() ? `<div class="testnet-box">
       <div><p class="small"><b>Just trying the testnet demo?</b></p><p class="small muted">A temporary wallet lives only in this tab's memory and disappears when you close it. Never use one for real money.</p></div>
@@ -238,6 +242,20 @@ let balTimer: number | undefined;
 async function viewFund() {
   const c = cfg();
   const sym = c.dollar.symbol;
+  if (!isTestnet()) {
+    // Never show a funding address for a wallet the mainnet relay doesn't know: funds sent there are stranded.
+    show(`${head("Step 2 · Fund", "Checking your wallet…")}<div class="status-line"><span class="spinner"></span>Checking this wallet is set up for Celo mainnet before you send anything…</div>`);
+    const known = await relayKnowsWallet(CELO.relayUrl ?? "https://relay.altana.network", c.chainId, wallet!.address);
+    if (step !== "Fund") return;
+    if (known === "unknown") {
+      show(`${head("Step 2 · Fund", "Don't fund this wallet on mainnet")}
+        ${banner("bad", "stop", `<p><b>Wallet <span class="mono">${esc(short(wallet!.address))}</span> isn't set up for Celo mainnet.</b> It was most likely created while the app was on testnet. A wallet's address looks the same on every network, but its setup only exists on the network it was made on, so <b>money sent to it on mainnet can't be used or moved</b>.</p><p>Create a new wallet with the network set to <b>Celo mainnet</b>, and fund that one instead.</p>`)}
+        <div class="actions"><button class="btn btn-primary btn-lg" id="new-wallet" type="button">${icon("fingerprint")} Create a mainnet wallet</button></div>`);
+      $("#new-wallet").onclick = () => { client = undefined; wallet = undefined; signer = undefined; go("Wallet"); };
+      return;
+    }
+    if (known === "error") toast("Couldn't confirm this wallet with Altana's relay. Check the address carefully before sending.", "bad");
+  }
   show(`${head("Step 2 · Fund", "Add funds to your wallet", isTestnet() ? "On testnet, Paysworn can send you test dollars and CELO for fees." : `Send ${esc(sym)} for the payments and a little CELO for one-time setup and network fees, on the <b>Celo</b> network.`)}
     <div class="fund">
       <div class="qr" aria-label="QR code of your wallet address" role="img">${qrSvg(wallet!.address)}</div>
@@ -245,7 +263,8 @@ async function viewFund() {
         <div class="field"><span class="label">Your wallet address on Celo</span>
           <div class="addr-box"><span class="mono">${esc(wallet!.address)}</span>${copyButton(wallet!.address, "Copy address")}</div></div>
         ${isTestnet()
-          ? `<button class="btn" id="faucet" type="button">${icon("zap")} Get test funds</button>`
+          ? `${banner("warn", "warn", `<p><b>Testnet wallet: test money only.</b> Never send real CELO or USD₮ to this address. It only works on the Celo Sepolia testnet.</p>`)}
+             <button class="btn" id="faucet" type="button">${icon("zap")} Get test funds</button>`
           : `<ul class="checklist small">
               <li>${icon("coins")}<span><b>${esc(sym)}</b> for the payments. Textile's minimum is $1 per conversion.</span></li>
               <li>${icon("key")}<span><b>About $2 of CELO</b> for setup: three one-time key registrations at $0.50 each, plus network fees. The exact amount is checked before you sign.</span></li>
