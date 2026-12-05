@@ -162,6 +162,9 @@ async function api<T>(base: string, path: string, body?: unknown): Promise<T> {
   if (!res.ok) throw new Error(`${j.error ?? res.status}${j.details ? `: ${JSON.stringify(j.details)}` : ""}`);
   return j;
 }
+/** Local testnet rehearsals only (the public site is Celo mainnet only): the agent service's test faucet. */
+export const fundTestnet = (base: string, wallet: Address) => api<{ ok: true; tUSD: number; celo: number }>(base, "/api/v1/testnet/fund", { wallet });
+
 export const agentApi = {
   config: (base: string) => api<Record<string, NetworkInfo & { proofUrl: string; policyDefaults: { windowSeconds: number }; sessionFeeCapCelo: string; explorer: string; rpcUrl: string }>>(base, "/api/v1/config"),
   rates: (base: string, network: string, local: string, amount: number) =>
@@ -170,5 +173,4 @@ export const agentApi = {
     api<{ token: string; converter: { publicKey: Hex; address: Address }; payer: { publicKey: Hex; address: Address } }>(base, "/api/v1/sessions/prepare", { network, wallet }),
   register: (base: string, body: unknown) => api<{ ok: true; pactId: string; proofUrl: string; webhookSecret?: string }>(base, "/api/v1/pacts/register", body),
   pact: (base: string, network: string, pactId: string) => api<{ status: string; events: { type: string; message: string; tx: string | null; t: number }[]; receipts: Record<string, unknown>[]; nextCheckAt: number; lastDecision: string | null }>(base, `/api/v1/pacts/${network}/${pactId}`),
-  fundTestnet: (base: string, wallet: Address) => api<{ ok: true; tUSD: number; celo: number }>(base, "/api/v1/testnet/fund", { wallet }),
 };

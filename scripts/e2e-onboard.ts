@@ -7,7 +7,7 @@ import { createPublicClient, formatEther, http, parseEther, parseUnits, type Add
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { celoSepolia } from "viem/chains";
 import { ATTRIBUTION_CODE } from "../src/config.js";
-import { agentApi, grantBoth, ownerSetupCalls, pactIdFromReceipt, plan, quoteGrantCost } from "../src/onboard.js";
+import { agentApi, grantBoth, ownerSetupCalls, pactIdFromReceipt, plan, quoteGrantCost, fundTestnet } from "../src/onboard.js";
 
 const base = process.argv[2] ?? "http://127.0.0.1:5181";
 const step = (s: string) => console.log(`\n▶ ${s}`);
@@ -24,7 +24,7 @@ const wallet = await client.createWallet({ signer });
 console.log(`  wallet ${wallet.address}`);
 
 step("testnet funds (test dollars + gas)");
-console.log(" ", await agentApi.fundTestnet(base, wallet.address));
+console.log(" ", await fundTestnet(base, wallet.address));
 for (let i = 0; i < 20 && (await pc.getBalance({ address: wallet.address })) < parseEther("0.5"); i++) await new Promise((r) => setTimeout(r, 2000));
 
 step("live price for ₦2,000");
