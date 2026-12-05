@@ -4,6 +4,7 @@
 // registration token, key-free sessions).
 import { CELO, CELO_SEPOLIA, createClient, createHeadlessPasskey, type PasskeySigner } from "@altananetwork/sdk";
 import { createPublicClient, formatEther, formatUnits, getAddress, http, isAddress, parseAbi, parseEther, parseUnits, type Address, type Hex } from "viem";
+import { passkeyName, rememberPasskeyWallet, signInWithPasskey } from "./passkeyWallets.js";
 import { agentApi, grantBoth, ownerSetupCalls, pactIdFromReceipt, plan, quoteGrantCost, quoteRevokeCost, revokePayer, type NetworkInfo, type PactParams } from "../../src/onboard.js";
 import {
   $, AGENT_API, addrLink, confirmDialog, REPO, SAMPLE_PROOF, copyButton, currency, day, esc, every, explain, icon, money, mountChrome, pct, qrSvg, rateFmt, relative, seal,
@@ -184,7 +185,7 @@ function viewWallet() {
       <button class="option" id="signin" type="button">
         <span class="oi">${icon("key")}</span>
         <span class="ot">Sign in ${icon("arrow")}</span>
-        <span class="od">Use the passkey you made before, and pick up where you left off.</span>
+        <span class="od">Use the passkey you made before, and pick up where you left off. Each Paysworn passkey opens its own wallet.</span>
       </button>
     </div>
     <div id="passkey-warn" class="stack" style="margin-top:16px"></div>
@@ -208,7 +209,11 @@ function viewWallet() {
   const fail = (e: unknown) => { $("#msg").innerHTML = banner("bad", "alert", `<p>${esc(explain(e))}</p>`); buttons().forEach((b) => (b.disabled = false)); };
   $("#create").onclick = async () => {
     working("Follow your device's passkey prompt…");
-    try { const r = await altana().createPasskeyWallet({ name: "Paysworn" }); wallet = r; signer = r.signer; toast("Wallet created"); go("Fund"); } catch (e) { fail(e); }
+    try {
+      const r = await altana().createPasskeyWallet({ name: passkeyName() });
+      rememberPasskeyWallet(r.address, r.signer); // so this device can reopen it before its first transaction
+      wallet = r; signer = r.signer; toast("Wallet created"); go("Fund");
+    } catch (e) { fail(e); }
   };
   if (isTestnet()) $("#temp").onclick = async () => {
     working("Creating a temporary testnet wallet…");
@@ -219,10 +224,10 @@ function viewWallet() {
     } catch (e) { fail(e); }
   };
   $("#signin").onclick = async () => {
-    working("Choose your Paysworn passkey…");
     try {
-      const r = await altana().recoverFromPasskey(); wallet = r; signer = r.signer;
-      const p = loadProgress(); toast("Signed in");
+      const r = await signInWithPasskey(working);
+      wallet = { ...r.wallet, signer: r.signer } as typeof wallet; signer = r.signer;
+      const p = loadProgress(); toast(`Signed in to wallet ${short(r.wallet.address)}`);
       go(p.proofUrl ? "Done" : p.pactId || p.params ? "Sign" : "Fund");
     } catch (e) { fail(e); }
   };
