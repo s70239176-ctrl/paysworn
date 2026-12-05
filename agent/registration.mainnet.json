@@ -1,0 +1,17 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Paysworn",
+  "description": "Paysworn pays the people you owe exact local currency (naira, rupiah, pesos, reais) on time, at the best Textile FX price inside the pay window, from the payer's own non-custodial Altana wallet. It acts only through two narrow session keys the payer grants (Converter: Textile FX only; Payer: one PayeeLock pact only), each capped, expiring and revocable, under a mandate the payee can verify onchain.",
+  "image": "https://raw.githubusercontent.com/s70239176-ctrl/paysworn/main/agent/paysworn.svg",
+  "services": [
+    { "name": "web", "endpoint": "https://paysworn.vercel.app" },
+    { "name": "app", "endpoint": "https://paysworn.vercel.app/app/" },
+    { "name": "proof", "endpoint": "https://paysworn.vercel.app/proof/" },
+    { "name": "api", "endpoint": "https://paysworn-agent.onrender.com/api/v1/config" },
+    { "name": "source", "endpoint": "https://github.com/s70239176-ctrl/paysworn" }
+  ],
+  "x402Support": false,
+  "active": true,
+  "supportedTrust": ["reputation"],
+  "registrations": []
+}
