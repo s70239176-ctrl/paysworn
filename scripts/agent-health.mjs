@@ -22,11 +22,18 @@ const hhmm = (t) => new Date(t).toISOString().slice(11, 16) + "Z";
 
 const now = Date.now(), from = now - windowH * 3600_000;
 const pings = [], boots = [], fails = [], errors = [];
-let start = new Date(from).toISOString();
+const seen = new Set();
 try {
-  for (let page = 0; page < 50; page++) {
-    const j = await get(`/logs?ownerId=${OWNER}&resource=${SRV}&type=app&direction=forward&limit=100&startTime=${encodeURIComponent(start)}`);
+  // Read in 2-hour chunks, each paged to the end: one long paged query was seen to skip stretches of logs.
+  for (let c0 = from; c0 < now; c0 += 2 * 3600_000) {
+   const c1 = Math.min(now, c0 + 2 * 3600_000);
+   let start = new Date(c0).toISOString();
+   for (let page = 0; page < 30; page++) {
+    const j = await get(`/logs?ownerId=${OWNER}&resource=${SRV}&type=app&direction=forward&limit=100&startTime=${encodeURIComponent(start)}&endTime=${encodeURIComponent(new Date(c1).toISOString())}`);
     for (const l of j?.logs ?? []) {
+      const key = `${l.timestamp}|${l.message.slice(0, 60)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       let m; try { m = JSON.parse(l.message); } catch { continue; }
       const t = Date.parse(l.timestamp);
       if (m.msg === "keep-alive ping") pings.push(t);
@@ -36,6 +43,7 @@ try {
     }
     if (!j?.hasMore || !j.nextStartTime) break;
     start = j.nextStartTime;
+   }
   }
 } catch (e) { console.log(`PROBLEM: couldn't read Render logs (${String(e.message ?? e).slice(0, 100)})`); process.exit(1); }
 
@@ -43,8 +51,9 @@ const events = (await get(`/services/${SRV}/events?limit=50`).catch(() => [])).m
 const deploys = events.filter((e) => e.type === "deploy_started").map((e) => Date.parse(e.timestamp));
 const unexplained = boots.filter((b) => !deploys.some((d) => d <= b && b - d < 5 * 60_000));
 
-// Longest stretch without a ping: window start (or a boot) → first ping, between pings, last ping → now.
-const marks = [Math.max(from, ...boots.filter((b) => b < (pings[0] ?? now))), ...pings.sort((a, b) => a - b), now];
+// Longest stretch without a sign of life: pings and boots both count (after a deploy the new process boots,
+// then pings 10 minutes later), from the window start to now.
+const marks = [from, ...[...pings, ...boots].sort((a, b) => a - b), now];
 let gap = 0, gapAt = from;
 for (let i = 1; i < marks.length; i++) if (marks[i] - marks[i - 1] > gap) { gap = marks[i] - marks[i - 1]; gapAt = marks[i - 1]; }
 const gapMin = Math.round(gap / 60_000);
