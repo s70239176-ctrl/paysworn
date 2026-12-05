@@ -52,21 +52,22 @@ try {
   await page.click("#faucet");
   await page.waitForFunction(() => !document.getElementById("next")?.disabled, { timeout: 90_000 })
     .catch(async () => { throw new Error(`test funds didn't arrive: ${await msg()}`); });
-  await page.click("#next");
+  await page.$eval("#next", (b) => b.click());
   await page.waitForSelector("#payee");
   const payee = `0x${[...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
   await page.type("#payee", payee);
   await page.waitForFunction(() => !document.getElementById("next")?.disabled, { timeout: 60_000 });
-  await page.click("#next");
+  await page.$eval("#next", (b) => b.click());
   await page.waitForSelector("#go");
-  await page.click("#go");
+  await page.$eval("#go", (b) => b.click()); // direct click: the sticky header can cover a coordinate click
   log("4. signing: create pact, then grant both keys, all with the rebuilt passkey key…");
   const t0 = Date.now();
   for (let last = ""; ; ) { // poll, reporting each task as it changes
     const st = await page.evaluate(() => ({ done: !!document.querySelector(".stepper .on")?.textContent?.includes("Done"), fail: !!document.querySelector(".task.fail"),
       tasks: [...document.querySelectorAll(".task")].map((t) => `${t.className.replace("task", "").trim() || "todo"}:${t.querySelector(".t")?.textContent}`).join(" | ") }));
     if (st.tasks && st.tasks !== last) { log(`   ${st.tasks}`); last = st.tasks; }
-    if (st.done || st.fail || Date.now() - t0 > 420_000) break;
+    if (st.done || st.fail) break;
+    if (Date.now() - t0 > 420_000) throw new Error(`signing didn't finish in 7 minutes: ${st.tasks} ${await msg()}`);
     await new Promise((r) => setTimeout(r, 5000));
   }
   if (await page.$(".task.fail")) throw new Error(`signing failed: ${await page.$eval(".task.fail", (e) => e.innerText)}`);

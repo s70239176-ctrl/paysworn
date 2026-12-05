@@ -78,3 +78,20 @@ The agent service runs on Render's free tier (https://paysworn-agent.onrender.co
 1. Free Render instances have no persistent disk, so the store moved from Node's SQLite to libSQL: a local file in development, Turso in production. Registration tokens are now claimed atomically.
 2. Free instances sleep after 15 idle minutes. The service pings its own public health URL every 10 minutes.
 3. **Client IP for rate limits:** the first `X-Forwarded-For` entry is client-controlled on Render (a request sending `1.2.3.4` arrived with it first). `CF-Connecting-IP` and `True-Client-IP` are overwritten by the Cloudflare edge, and Cloudflare rejects requests that send `CF-Connecting-IP` themselves. The service keys on `CF-Connecting-IP`.
+
+## Reopening a passkey wallet that never sent a transaction (5 Dec)
+
+**What happened:** on mainnet, a payer created a passkey wallet and funded it (35.1 CELO + 2.2637 USD₮). The page then lost the wallet before its first transaction, and "Sign in" failed. A new passkey opened a new, empty wallet. The funds were never at risk; the wallet just couldn't be opened.
+
+**Cause:** the SDK's `recoverFromPasskey()` reads the passkey's public key from the onchain KeyStore, which only a wallet's first transaction writes. Its own error says that a wallet "created but never executed a transaction" can't be recovered this way. *(Altana review candidate: this is easy to hit when users fund before their first action.)*
+
+**Fix:**
+- **Exact key recovery:** sign-in rebuilds the passkey's P-256 public key from two signatures by the same passkey (ECDSA recovery, then a second signature picks the unique key that verifies both; `src/passkeyRecover.ts`, 4 tests).
+- **No repeat:** the app remembers wallets it creates on the device (address, credential ID, public key, all public). Passkeys get dated names so several are easy to tell apart.
+
+**Proof:** `scripts/e2e-passkey-recovery.mjs` runs the live site in Edge with a WebAuthn virtual authenticator:
+1. Create a wallet, forget it, reload.
+2. Sign in: it reopens the same address.
+3. Fund it and sign. The first transaction confirms with the rebuilt key (pact #9 on Celo Sepolia, setup, both grants and the agent's handover).
+
+This also confirms the relay applies a never-used wallet's stored setup at its first transaction.
