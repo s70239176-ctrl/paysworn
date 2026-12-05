@@ -82,7 +82,8 @@ Design choices behind this:
 
 | Requirement | Status |
 |---|---|
-| ERC-8004 identity | ✅ Testnet agent **#1207** ([tx](https://celo-sepolia.blockscout.com/tx/0xaa93b09cb4452d96a6b792f60459875896f011cef7c85c3c665a29bc0a1cf046)) · ⏳ mainnet registration |
+| ERC-8004 identity | ✅ **Mainnet agent #10258** ([tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f), tagged) · testnet agent #1207 ([tx](https://celo-sepolia.blockscout.com/tx/0xaa93b09cb4452d96a6b792f60459875896f011cef7c85c3c665a29bc0a1cf046)) |
+| PayeeLock on mainnet | ✅ [`0x67cf…7ba3`](https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3) ([deploy tx](https://celoscan.io/tx/0x639d8317c5b77baa65235eba51587012a40158fd5937ce391add5d91a509f35e), tagged; runtime bytecode verified identical to the tested build) |
 | Attribution tag `celo_5dd113c1f89b` on every tx | ✅ Built in where clients are created. Verified with `verifyTx` on plain txs, contract creations and Altana relay intents (`altana,celo_5dd113c1f89b`) |
 | **Corridors:** tagged Textile FX conversion in a listed corridor, in the product flow | ✅ Mainnet venue built and live-checked (exact-output previews on cNGN, IDRX, wARS, wBRL; firm-quote path) · ⏳ first mainnet conversion |
 | **Corridors:** local stablecoin reaches a recipient outside the team | ⏳ Mainnet, with a named payee |

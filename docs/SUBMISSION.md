@@ -6,8 +6,8 @@
 **Tracks:** Stablecoin Corridors (Textile FX) · Altana Smart Agentic Wallets
 **Repo:** https://github.com/s70239176-ctrl/paysworn
 **Attribution tag:** `celo_5dd113c1f89b` (on every transaction Paysworn sends, including Altana relay intents)
-**ERC-8004 agent:** mainnet `<agentId>` (testnet rehearsal: #1207 on Celo Sepolia)
-**Agent / operator wallet:** `<mainnet operator address>`
+**ERC-8004 agent:** mainnet **#10258** on `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([registration tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f)) (testnet rehearsal: #1207 on Celo Sepolia)
+**Agent / operator wallet:** `0x2E87201e83796863Ee3e68700e2c3207C18cd69D` · **PayeeLock (mainnet):** [`0x67cfb876be035437816a01e1522d6813d7237ba3`](https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3)
 **Altana wallet(s):** `<team demo wallet>` plus each user's own wallet (listed under Traction)
 **Site:** https://paysworn.vercel.app · app https://paysworn.vercel.app/app/ · proof page https://paysworn.vercel.app/proof/ · agent service https://paysworn-agent.onrender.com (sample: [a pact the hosted agent paid, then its owner stopped](https://paysworn.vercel.app/proof/?net=testnet&pact=8))
 **Demo video:** `<link>`
@@ -38,7 +38,7 @@ Paysworn pays the people you owe exact pesos, rupiah or naira, on time, from you
 | Agent acts from an Altana wallet on Celo mainnet | `<wallet>`, intents `<txs>` |
 | Session key with spend cap, allowlist and expiry, shown in demo | demo 1:05–1:35; onchain via `canExecutePackedInfos` / `spendInfos` |
 | Revoke tx and the agent stopped | `<mainnet revoke tx>`; agent event "stopped: the owner revoked the Payer key" (demo 3:05) |
-| ERC-8004 identity | `<agentId>` on `0x8004A169…a432` |
+| ERC-8004 identity | **#10258** on `0x8004A169…a432` ([tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f)) |
 
 ## Traction (independent users)
 `<n>` payer wallets, each funded by its owner (none funded by the team), `<n>` payments. List: `<wallet → payments → total>`. Recruitment: `<how>`. Gas: relay fees are paid from each payer's own wallet; nothing is sponsored by the team.
