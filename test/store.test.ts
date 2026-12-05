@@ -43,6 +43,8 @@ describe("Store (libSQL)", () => {
     const s = await Store.open(":memory:");
     await s.insertPact(pact("1", 100)); await s.insertPact(pact("2", 50)); await s.insertPact(pact("3", 500));
     expect((await s.duePacts(200)).map((r) => r.pact_id)).toEqual(["2", "1"]);
+    expect(await s.duePacts(200, ["mainnet"])).toEqual([]); // a mainnet-only host never touches testnet pacts
+    expect((await s.duePacts(200, ["testnet", "mainnet"])).map((r) => r.pact_id)).toEqual(["2", "1"]);
     await s.schedule("testnet", "2", 999, "wait", 0);
     await s.setStatus("testnet", "1", "stopped", "revoked");
     expect(await s.activeCount()).toBe(2);

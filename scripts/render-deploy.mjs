@@ -32,11 +32,12 @@ const envVars = [
   ["PAYSWORN_DB", need("TURSO_DATABASE_URL")],
   ["PAYSWORN_DB_TOKEN", need("TURSO_AUTH_TOKEN")],
   ["PAYSWORN_MASTER_KEY", master],
-  ["TESTNET_OPERATOR_PRIVATE_KEY", need("TESTNET_OPERATOR_PRIVATE_KEY")],
+  // The testnet operator key is only sent when the host serves testnet (its faucet and mock maker need it).
   ["TEXTILE_API_KEY", need("TEXTILE_API_KEY")],
   ...(process.env.RENDER_CLIENT_IP_HEADER?.trim() ? [["CLIENT_IP_HEADER", process.env.RENDER_CLIENT_IP_HEADER.trim()]] : []),
   ...(process.env.DEBUG_IP_HEADERS === "1" ? [["DEBUG_IP_HEADERS", "1"]] : []),
-].map(([key, value]) => ({ key, value }));
+].filter(Boolean).map(([key, value]) => ({ key, value }));
+if ((process.env.RENDER_NETWORKS?.trim() || "testnet").split(",").map((x) => x.trim()).includes("testnet")) envVars.push({ key: "TESTNET_OPERATOR_PRIVATE_KEY", value: need("TESTNET_OPERATOR_PRIVATE_KEY") });
 
 async function call(method, path, body) {
   let r;

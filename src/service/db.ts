@@ -85,8 +85,15 @@ export class Store {
       r.policy, r.baseline_pct, r.webhook_url, r.webhook_secret_sealed, r.start_at, r.created_at, r.next_check_at]);
   }
   getPact(network: string, pactId: string) { return this.one<PactRow>("SELECT * FROM pacts WHERE network = ? AND pact_id = ?", [network, pactId]); }
-  duePacts(now: number) { return this.rows<PactRow>("SELECT * FROM pacts WHERE status = 'active' AND next_check_at <= ? ORDER BY next_check_at LIMIT 50", [now]); }
-  async activeCount(): Promise<number> { return Number((await this.one<{ n: number }>("SELECT COUNT(*) AS n FROM pacts WHERE status = 'active'"))?.n ?? 0); }
+  /** Active pacts due by `now`; only on `networks` when given (a host that serves mainnet only skips the rest). */
+  duePacts(now: number, networks?: readonly string[]) {
+    const only = networks?.length ? ` AND network IN (${networks.map(() => "?").join(",")})` : "";
+    return this.rows<PactRow>(`SELECT * FROM pacts WHERE status = 'active' AND next_check_at <= ?${only} ORDER BY next_check_at LIMIT 50`, [now, ...(networks ?? [])]);
+  }
+  async activeCount(networks?: readonly string[]): Promise<number> {
+    const only = networks?.length ? ` AND network IN (${networks.map(() => "?").join(",")})` : "";
+    return Number((await this.one<{ n: number }>(`SELECT COUNT(*) AS n FROM pacts WHERE status = 'active'${only}`, [...(networks ?? [])]))?.n ?? 0);
+  }
   async schedule(network: string, pactId: string, nextCheckAt: number, lastDecision: string | null, failCount: number) {
     await this.run("UPDATE pacts SET next_check_at = ?, last_decision = ?, fail_count = ? WHERE network = ? AND pact_id = ?", [nextCheckAt, lastDecision, failCount, network, pactId]);
   }

@@ -30,7 +30,7 @@ const store = await Store.open(dbPath, process.env.PAYSWORN_DB_TOKEN?.trim());
 const states = new Map<NetworkName, ReturnType<typeof loadState>>();
 const state = (n: NetworkName) => { if (!states.has(n)) states.set(n, loadState(NETWORKS[n])); return states.get(n)!; };
 
-const scheduler = new Scheduler({ store, masterKey: key, state, log, refRateKey: process.env.REFRATE_X402_KEY?.trim() as Hex | undefined });
+const scheduler = new Scheduler({ store, masterKey: key, state, log, networks, refRateKey: process.env.REFRATE_X402_KEY?.trim() as Hex | undefined });
 const app = buildApi({
   store, masterKey: key, networks, state, log,
   allowedOrigins: (process.env.PAYSWORN_APP_ORIGINS ?? "http://localhost:5182,http://127.0.0.1:5182").split(",").map((s) => s.trim()),

@@ -89,7 +89,7 @@ export function buildApi(d: ApiDeps) {
   // find which one the host's proxy sets reliably (then named in CLIENT_IP_HEADER). Returns only the caller's data.
   if (process.env.DEBUG_IP_HEADERS === "1") app.get("/api/v1/debug/ip", (c) => c.json(Object.fromEntries(
     ["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "true-client-ip", "x-client-ip", "forwarded"].map((h) => [h, c.req.header(h) ?? null]))));
-  app.get("/api/v1/health", async (c) => c.json({ ok: true, networks: d.networks, activePacts: await d.store.activeCount() }));
+  app.get("/api/v1/health", async (c) => c.json({ ok: true, networks: d.networks, activePacts: await d.store.activeCount(d.networks) }));
 
   app.get("/api/v1/config", (c) => {
     const out: Record<string, unknown> = {};

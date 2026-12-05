@@ -1,5 +1,5 @@
 // Landing page: chrome, inline icons, seals and the pay-window illustration.
-import { $, AGENT_API, icon, mountChrome, SAMPLE_PROOF, seal, type IconName } from "./shared/ui.js";
+import { $, AGENT_API, icon, mountChrome, pct, seal, usd, type IconName } from "./shared/ui.js";
 import "./home.css";
 
 mountChrome("home");
@@ -7,12 +7,24 @@ for (const el of document.querySelectorAll("svg-icon")) el.outerHTML = icon(el.g
 $("#hero-seal").innerHTML = seal("ok");
 $("#payee-seal").innerHTML = seal("ok", "Mandate active · Read from Celo · ");
 $("#cta-seal").innerHTML = seal("ok");
-// Until the agent service is hosted, the CTA says what a visitor can do today instead of promising a live app.
-if (!AGENT_API) {
-  $("#cta-text").innerHTML = `The hosted app opens with the mainnet launch. Today you can verify a real testnet pact the agent paid, or run the whole app locally from the source.`;
-  const a = document.querySelector<HTMLAnchorElement>(".cta .cta-btn")!;
-  a.href = SAMPLE_PROOF; a.innerHTML = `See a live testnet pact ${icon("arrow")}`;
+// Live numbers from the agent's mainnet Textile quote (₦1,600, a typical first payment). If the agent is
+// unreachable, the page keeps its static wording and hides the quote card rather than showing stale figures.
+async function liveQuote() {
+  if (!AGENT_API) return;
+  try {
+    const r = await fetch(`${AGENT_API}/api/v1/rates?network=mainnet&local=cNGN&amount=1600`, { signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) return;
+    const q = (await r.json()) as { dollarsNeeded: number; reference: { vsReferencePct: number } | null };
+    $("#lq-cost").textContent = usd(q.dollarsNeeded, 2);
+    if (q.reference) {
+      $("#lq-vs").textContent = pct(q.reference.vsReferencePct, 2);
+      $("#fact-rate").textContent = pct(q.reference.vsReferencePct, 1);
+      $("#fact-src").textContent = `live Textile quote for naira on Celo mainnet, ${new Date().toLocaleTimeString(undefined, { timeStyle: "short" })}`;
+    }
+    $("#live-quote").hidden = false;
+  } catch { /* keep the static text */ }
 }
+void liveQuote();
 
 // Pay-window illustration: a deterministic rate path, the 1/e watch phase, the best rate seen while watching,
 // and the first later rate at least as good (where the agent converts). Not live data; labelled as such.

@@ -35,8 +35,6 @@
 .trust-list .no { color: var(--ink-2); }
 
 /* wallet */
-.testnet-box { margin-top: 24px; padding: 16px; border: 1px dashed var(--line-strong); border-radius: var(--r-md); display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.testnet-box > div { flex: 1 1 260px; }
 
 /* fund */
 .fund { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }

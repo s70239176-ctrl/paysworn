@@ -17,7 +17,7 @@
   <section class="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <p class="pill-note"><span class="dot live ok-text"></span> Live on Celo Sepolia · mainnet launch in progress</p>
+        <p class="pill-note"><span class="dot live ok-text"></span> Live on Celo mainnet</p>
         <h1>Pay the people you owe, <em>exactly</em>, without handing over your money.</h1>
         <p class="lede">Paysworn's agent turns your dollars into the exact naira, rupiah or pesos you owe, at the best Textile FX price in your pay window, then pays the person you named. Your money stays in your own wallet. The agent holds two narrow keys, and the chain enforces every limit.</p>
         <div class="hero-ctas">
@@ -42,10 +42,10 @@
             <div><dt>Agent</dt><dd class="chips"><span class="key-chip"><svg-icon name="swap"></svg-icon> Converter · Textile only</span><span class="key-chip"><svg-icon name="key"></svg-icon> Payer · this pact only</span></dd></div>
           </dl>
         </div>
-        <div class="float-receipt" aria-hidden="true">
-          <div class="fr-top"><span class="fr-ic"><svg-icon name="checkCircle"></svg-icon></span><div><div class="fr-t">Paid ₦2,000</div><div class="fr-s">Testnet receipt · pact #4</div></div></div>
-          <div class="fr-row"><span>vs official rate</span><b class="ok-text">+5.75%</b></div>
-          <div class="fr-row"><span>Saved vs a 3.5% method</span><b>$0.13</b></div>
+        <div class="float-receipt" id="live-quote" hidden>
+          <div class="fr-top"><span class="fr-ic"><svg-icon name="trend"></svg-icon></span><div><div class="fr-t" id="lq-title">₦1,600 right now</div><div class="fr-s">Live Textile quote · Celo mainnet</div></div></div>
+          <div class="fr-row"><span>Costs, all fees included</span><b id="lq-cost">—</b></div>
+          <div class="fr-row"><span>vs official rate</span><b class="ok-text" id="lq-vs">—</b></div>
         </div>
       </div>
     </div>
@@ -56,7 +56,7 @@
     <div class="wrap facts-grid">
       <div class="fact"><div class="fv">8.78%</div><div class="fk">average cost of sending $200 to Sub-Saharan Africa <span class="src">World Bank RPW, Q1 2025</span></div></div>
       <div class="fact"><div class="fv">2 bps</div><div class="fk">Textile FX fee to convert USD₮ into local stablecoins on Celo</div></div>
-      <div class="fact"><div class="fv">+5.75%</div><div class="fk">more naira per dollar than the official mid-market rate <span class="src">our testnet runs, priced live by Textile</span></div></div>
+      <div class="fact"><div class="fv" id="fact-rate">≈ +6%</div><div class="fk">more naira per dollar than the official mid-market rate <span class="src" id="fact-src">Textile's quote for naira on Celo mainnet</span></div></div>
       <div class="fact"><div class="fv">1 tx</div><div class="fk">to revoke the agent; the payee's proof page updates at once</div></div>
     </div>
   </section>
@@ -112,7 +112,7 @@
           <p class="small muted">Two independent caps guard every conversion: the key's own spending limit and the bounded allowance you set. Keys never hold <code>approve</code>, so revoking one leaves nothing behind.</p>
         </div>
         <div class="card card-pad attacks">
-          <div class="section-title"><svg-icon name="shieldAlert"></svg-icon> Red-team results on Celo Sepolia</div>
+          <div class="section-title"><svg-icon name="shieldAlert"></svg-icon> Red-team results from pre-launch security tests</div>
           <div class="table-wrap"><table class="table">
             <thead><tr><th>Attack with a leaked or misused key</th><th class="r">Result</th></tr></thead>
             <tbody>
@@ -133,11 +133,11 @@
   <section class="section alt" id="payees">
     <div class="wrap split reverse">
       <div class="payee-mock card" aria-hidden="true">
-        <div class="pm-head"><div id="payee-seal"></div><div><span class="badge ok"><svg-icon name="badge"></svg-icon> Mandate active</span><div class="pm-title">You're set to receive ₦2,000</div><div class="small muted">every 5 minutes · 3 more payments approved</div></div></div>
+        <div class="pm-head"><div id="payee-seal"></div><div><span class="badge ok"><svg-icon name="badge"></svg-icon> Mandate active</span><div class="pm-title">You're set to receive ₦2,000</div><div class="small muted">every week · 3 more payments approved</div></div></div>
         <div class="pm-rows">
           <div><span>Payee</span><b>Fixed onchain</b></div>
           <div><span>Payer key</span><b class="ok-text">Active · pay(pactId) only</b></div>
-          <div><span>Spending limit</span><b>₦6,000 per day</b></div>
+          <div><span>Spending limit</span><b>₦8,000 per week</b></div>
           <div class="meter"><span style="width:34%"></span></div>
         </div>
       </div>
@@ -166,17 +166,17 @@
   <!-- Status -->
   <section class="section alt" id="status">
     <div class="wrap">
-      <div class="section-head"><p class="eyebrow">Status</p><h2>Proven on testnet. Mainnet next.</h2><p class="lede">The full loop runs on Celo Sepolia, from browser onboarding to a revoke that stops the agent, with every step on the chain. Textile has no Celo testnet, so a mock reactor with the same safety properties stands in, priced from Textile's live mainnet quotes.</p></div>
+      <div class="section-head"><p class="eyebrow">Status</p><h2>Live on Celo mainnet.</h2><p class="lede">Paysworn's identity, contract and agent run on Celo mainnet today. Every value below links to the public record.</p></div>
       <div class="evidence">
-        <a class="ev" href="https://celo-sepolia.blockscout.com/tx/0xaa93b09cb4452d96a6b792f60459875896f011cef7c85c3c665a29bc0a1cf046" target="_blank" rel="noopener"><span class="ev-ic"><svg-icon name="badge"></svg-icon></span><span><b>ERC-8004 identity</b><span class="small muted">Agent #1207 registered, tagged</span></span><svg-icon name="external"></svg-icon></a>
-        <a class="ev" href="https://celo-sepolia.blockscout.com/tx/0xc5c6294900751c9da6ad4d865c3ec332cf03faf0578e5940004b235eabe16aef" target="_blank" rel="noopener"><span class="ev-ic"><svg-icon name="swap"></svg-icon></span><span><b>Exact-output conversion</b><span class="small muted">3.476 tUSD into exactly ₦5,000</span></span><svg-icon name="external"></svg-icon></a>
-        <a class="ev" href="https://celo-sepolia.blockscout.com/tx/0x7026e600bb19437a3f33850e6e004f2becee0e163993fc601b1614c47a792c6a" target="_blank" rel="noopener"><span class="ev-ic"><svg-icon name="send"></svg-icon></span><span><b>Payment to a fixed payee</b><span class="small muted">PayeeLock.pay by the Payer key</span></span><svg-icon name="external"></svg-icon></a>
-        <a class="ev" href="https://celo-sepolia.blockscout.com/tx/0xc5f9d5442379550c9ef4aae6bcac8fc49c994cc2c0919a841f8453f36f6e2d16" target="_blank" rel="noopener"><span class="ev-ic"><svg-icon name="stop"></svg-icon></span><span><b>Revoke, then refused</b><span class="small muted">Payer key stopped, Converter unaffected</span></span><svg-icon name="external"></svg-icon></a>
+        <a class="ev" href="https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f" target="_blank" rel="noopener"><span class="ev-ic"><svg-icon name="badge"></svg-icon></span><span><b>ERC-8004 agent #10258</b><span class="small muted">Paysworn's onchain identity, tagged</span></span><svg-icon name="external"></svg-icon></a>
+        <a class="ev" href="https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3" target="_blank" rel="noopener"><span class="ev-ic"><svg-icon name="lock"></svg-icon></span><span><b>PayeeLock contract</b><span class="small muted">Fixes each pact's payee and amount</span></span><svg-icon name="external"></svg-icon></a>
+        <a class="ev" href="https://paysworn-agent.onrender.com/api/v1/health" target="_blank" rel="noopener"><span class="ev-ic"><svg-icon name="activity"></svg-icon></span><span><b>Agent service</b><span class="small muted" id="ev-agent">Always on, serving Celo mainnet</span></span><svg-icon name="external"></svg-icon></a>
+        <a class="ev" href="/app/"><span class="ev-ic"><svg-icon name="swap"></svg-icon></span><span><b>Live Textile FX prices</b><span class="small muted">cNGN, IDRX, wARS and wBRL</span></span><svg-icon name="arrow"></svg-icon></a>
       </div>
       <div class="roadmap">
-        <div class="rm done"><svg-icon name="checkCircle"></svg-icon><span>Contracts, agent service, onboarding app and proof page on Celo Sepolia</span></div>
-        <div class="rm done"><svg-icon name="checkCircle"></svg-icon><span>Textile FX mainnet integration checked against the live API</span></div>
-        <div class="rm next"><svg-icon name="pending"></svg-icon><span>Mainnet identity, PayeeLock and the first real payments to named payees</span></div>
+        <div class="rm done"><svg-icon name="checkCircle"></svg-icon><span>ERC-8004 identity and PayeeLock contract on Celo mainnet, both carrying the attribution tag</span></div>
+        <div class="rm done"><svg-icon name="checkCircle"></svg-icon><span>Agent service live on Celo mainnet with exact-output Textile FX quotes</span></div>
+        <div class="rm next"><svg-icon name="pending"></svg-icon><span>First payments to named payees</span></div>
       </div>
     </div>
   </section>
@@ -186,7 +186,7 @@
     <div class="cta cert">
       <div id="cta-seal"></div>
       <h2>Make a promise your wallet keeps.</h2>
-      <p id="cta-text">Set up a pact in a few minutes. Try it on testnet with test funds; no real money needed.</p>
+      <p id="cta-text">Set up a pact in a few minutes, from your own passkey wallet on Celo mainnet. Your money never leaves it.</p>
       <div class="hero-ctas"><a class="btn btn-lg cta-btn" href="/app/">Set up a pact <svg-icon name="arrow"></svg-icon></a><a class="btn btn-lg btn-ghost cta-ghost" href="https://github.com/s70239176-ctrl/paysworn" target="_blank" rel="noopener">Read the code</a></div>
     </div>
   </section>

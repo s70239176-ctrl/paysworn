@@ -26,6 +26,8 @@ export interface SchedulerDeps {
   masterKey: Buffer;
   state: (net: NetworkName) => PayswornState;
   refRateKey?: Hex;
+  /** Networks this service serves; pacts on any other network are left alone (not processed). */
+  networks?: readonly NetworkName[];
   log: (level: "info" | "warn" | "error", msg: string, data?: Record<string, unknown>) => void;
   now?: () => number;
 }
@@ -52,7 +54,7 @@ export class Scheduler {
     try {
       const now = this.deps.now?.() ?? Math.floor(Date.now() / 1000);
       await this.deps.store.prunePrep(now);
-      for (const row of await this.deps.store.duePacts(now)) await this.process(row).catch((e) => this.deps.log("error", "pact processing crashed", { pact: row.pact_id, error: String(e) }));
+      for (const row of await this.deps.store.duePacts(now, this.deps.networks)) await this.process(row).catch((e) => this.deps.log("error", "pact processing crashed", { pact: row.pact_id, error: String(e) }));
     } finally { this.running = false; }
   }
 

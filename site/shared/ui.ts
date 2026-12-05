@@ -82,8 +82,7 @@ applyTheme(readTheme());
 export const REPO = "https://github.com/s70239176-ctrl/paysworn";
 /** The agent service. Local in dev; in a production build only when VITE_API_BASE names a hosted service. */
 export const AGENT_API: string | null = (import.meta.env.VITE_API_BASE as string | undefined) || (import.meta.env.DEV ? "http://127.0.0.1:5181" : null);
-/** A testnet pact that shows the whole story: paid by the agent, then stopped by its owner. */
-export const SAMPLE_PROOF = "/proof/?net=testnet&pact=7";
+
 type Page = "home" | "app" | "proof";
 export function mountChrome(page: Page, extra = "") {
   const nav: [string, string, Page | null][] = page === "home"
@@ -112,12 +111,12 @@ export function mountChrome(page: Page, extra = "") {
     <div class="stack" style="--stack:8px">
       <a class="brand" href="/" style="font-size:18px"><img src="/paysworn.svg" alt="" width="24" height="24">Paysworn</a>
       <p>Exact local-currency payments from your own dollar wallet, under limits the chain enforces.</p>
-      <p class="tiny">Built on Celo with Textile FX and Altana smart wallets for the Agents Open for Business hackathon. Not financial advice; Paysworn never holds your funds.</p>
+      <p class="tiny">Live on Celo mainnet, built with Textile FX and Altana smart wallets for the Agents Open for Business hackathon. Not financial advice; Paysworn never holds your funds.</p>
     </div>
     <div class="cols">
       <a href="/app/">Set up a pact</a><a href="/proof/">Verify a pact</a>
       <a href="${REPO}" target="_blank" rel="noopener">Source code</a>
-      <a href="${REPO}/blob/main/docs/REHEARSAL.md" target="_blank" rel="noopener">Testnet evidence</a>
+      <a href="https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3" target="_blank" rel="noopener">Contract on Celoscan</a>
     </div></div>`;
   document.body.append(footer);
   applyTheme(readTheme());
@@ -181,7 +180,6 @@ export const qrSvg = (text: string) => renderSVG(text, { border: 0, ecc: "M", wh
 // ---------------------------------------------------------------- formatting
 export const CURRENCIES: Record<string, { sym: string; name: string; country: string; prefix: boolean }> = {
   cNGN: { sym: "₦", name: "Nigerian naira", country: "Nigeria", prefix: true },
-  tNGN: { sym: "₦", name: "Test naira", country: "Testnet", prefix: true },
   IDRX: { sym: "Rp", name: "Indonesian rupiah", country: "Indonesia", prefix: true },
   wARS: { sym: "ARS$", name: "Argentine peso", country: "Argentina", prefix: true },
   wBRL: { sym: "R$", name: "Brazilian real", country: "Brazil", prefix: true },

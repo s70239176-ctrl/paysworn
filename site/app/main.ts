@@ -2,29 +2,32 @@
 // runs). Nothing secret is stored in the browser: the passkey lives in the OS keychain, session private keys
 // live (sealed) in the agent service, and localStorage keeps only progress (addresses, pact id, the one-time
 // registration token, key-free sessions).
-import { CELO, CELO_SEPOLIA, createClient, createHeadlessPasskey, type PasskeySigner } from "@altananetwork/sdk";
+import { CELO, createClient, type PasskeySigner } from "@altananetwork/sdk";
 import { createPublicClient, formatEther, formatUnits, getAddress, http, isAddress, parseAbi, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { passkeyName, relayKnowsWallet, rememberPasskeyWallet, signInWithPasskey } from "./passkeyWallets.js";
 import { agentApi, grantBoth, ownerSetupCalls, pactIdFromReceipt, plan, quoteGrantCost, quoteRevokeCost, revokePayer, type NetworkInfo, type PactParams } from "../../src/onboard.js";
 import {
-  $, AGENT_API, addrLink, confirmDialog, REPO, SAMPLE_PROOF, copyButton, currency, day, esc, every, explain, icon, money, mountChrome, pct, qrSvg, rateFmt, relative, seal,
+  $, AGENT_API, addrLink, confirmDialog, REPO, copyButton, currency, day, esc, every, explain, icon, money, mountChrome, pct, qrSvg, rateFmt, relative, seal,
   short, toast, txLink, usd, when, type IconName,
 } from "../shared/ui.js";
 import "./app.css";
 
 const API = AGENT_API ?? "";
 const ATTRIBUTION_CODE = "celo_5dd113c1f89b";
+/** Altana KeyStore controller on Celo mainnet: its getRegistrationFeeInWei() is the live $0.50 fee in CELO. */
+const KEYSTORE_FEE_ORACLE = "0x47bA5fc2A5b0CcB24BA3fAC9D4B59400eE9fd1D6" as const;
 /** Textile's minimum conversion is $1; 3% headroom so a rate move before payment can't drop under it. */
 const MIN_CONVERSION_USD = 1.03;
 const STEPS = [["Wallet", "wallet"], ["Fund", "coins"], ["Pact", "scroll"], ["Sign", "pen"], ["Done", "badge"]] as const satisfies readonly (readonly [string, IconName])[];
 type Step = (typeof STEPS)[number][0];
 type Cfg = Awaited<ReturnType<typeof agentApi.config>>[string];
 
-mountChrome("app", `<label class="sr-only" for="network">Network</label><select class="select select-sm" id="network" aria-label="Network" hidden></select>`);
+mountChrome("app", `<span class="badge ok net-badge" title="Paysworn runs on Celo mainnet"><span class="dot"></span> Celo mainnet</span>`);
 
 // ---------------------------------------------------------------- state
 let cfgAll: Record<string, Cfg> = {};
-let network = "testnet";
+// Paysworn runs on Celo mainnet only.
+const network = "mainnet";
 let step: Step = "Wallet";
 let client: ReturnType<typeof createClient> | undefined;
 let wallet: Awaited<ReturnType<NonNullable<typeof client>["createPasskeyWallet"]>> | undefined;
@@ -49,7 +52,6 @@ const cfg = () => cfgAll[network]!;
 const pc = () => createPublicClient({ transport: http(cfg().rpcUrl) });
 const netInfo = (): NetworkInfo => cfg();
 const paramsOf = (p: Progress): PactParams => ({ ...p.params!, amountPerPayment: BigInt(p.params!.amountPerPayment), dollarsPerPaymentEstimate: BigInt(p.params!.dollarsPerPaymentEstimate) });
-const isTestnet = () => network === "testnet";
 
 // ---------------------------------------------------------------- shell
 function renderSteps() {
@@ -133,14 +135,14 @@ async function boot() {
     $("#retry").onclick = () => location.reload();
     return;
   }
-  const nets = Object.keys(cfgAll).filter((n) => !(cfgAll[n] as unknown as { unavailable?: string }).unavailable);
-  const sel = $<HTMLSelectElement>("#network");
-  sel.innerHTML = nets.map((n) => `<option value="${n}">${n === "mainnet" ? "Celo mainnet" : "Testnet"}</option>`).join("");
-  sel.hidden = false;
-  const want = new URLSearchParams(location.search).get("net") ?? "";
-  network = nets.includes(want) ? want : nets[0]!;
-  sel.value = network;
-  sel.onchange = () => { network = sel.value; client = undefined; wallet = undefined; signer = undefined; draft = {}; agentStatus = undefined; go("Wallet"); };
+  const main = cfgAll[network] as (Cfg & { unavailable?: string }) | undefined;
+  if (!main || main.unavailable) {
+    show(`${head("Connection", "Celo mainnet is unavailable right now")}
+      ${banner("bad", "alert", `<p>The agent service didn't offer Celo mainnet${main?.unavailable ? `: ${esc(main.unavailable)}` : ""}. Try again in a moment.</p>`)}
+      <div class="actions"><button class="btn btn-primary" id="retry">${icon("refresh")} Try again</button></div>`);
+    $("#retry").onclick = () => location.reload();
+    return;
+  }
   void render();
 }
 
@@ -153,37 +155,27 @@ async function render() {
   return viewDone();
 }
 
-// Production build without a hosted agent service: say so plainly and point to what works today.
+// A build without an agent service configured (VITE_API_BASE unset): say so plainly.
 function viewPreview() {
-  show(`${head("Preview", "The hosted app opens with mainnet")}
-    <p class="view-lede">Paysworn's agent service runs every pact it manages, so the app needs it online. The hosted service goes live with the mainnet launch. Until then, everything below works today.</p>
-    <div class="options">
-      <a class="option primary" href="${SAMPLE_PROOF}" style="text-decoration:none">
-        <span class="oi">${icon("eye")}</span><span class="ot">See a real testnet pact ${icon("arrow")}</span>
-        <span class="od">Paid by the agent on Celo Sepolia, then stopped by its owner. Read straight from the chain.</span></a>
-      <a class="option" href="${REPO}#try-it" target="_blank" rel="noopener" style="text-decoration:none">
-        <span class="oi">${icon("code")}</span><span class="ot">Run the full app locally ${icon("arrow")}</span>
-        <span class="od">The agent service and this app run end to end on testnet with test funds. Setup takes a few commands.</span></a>
-    </div>
-    <div style="margin-top:20px">${banner("info", "info", `<p>Every step of this app has been run on Celo Sepolia: wallet, funding, pact, signing, conversion, payment and Stop payments. <a href="${REPO}/blob/main/docs/REHEARSAL.md" target="_blank" rel="noopener">Read the evidence</a>.</p>`)}</div>`);
+  show(`${head("Unavailable", "The agent service isn't connected")}
+    <p class="view-lede">This copy of the app has no Paysworn agent service configured, so it can't set up pacts. The proof page still verifies any pact straight from Celo.</p>
+    <div class="actions"><a class="btn btn-primary" href="/proof/">${icon("search")} Verify a pact</a><a class="btn" href="${REPO}" target="_blank" rel="noopener">${icon("code")} Source code</a></div>`);
   $("#steps").innerHTML = "";
 }
 
 // ---------------------------------------------------------------- 1. wallet
 function altana() {
-  client ??= createClient({ chains: [isTestnet() ? CELO_SEPOLIA : CELO], appCode: [ATTRIBUTION_CODE], agentIdentity: false });
+  client ??= createClient({ chains: [CELO], appCode: [ATTRIBUTION_CODE], agentIdentity: false });
   return client;
 }
 function viewWallet() {
-  const netNote = isTestnet()
-    ? banner("warn", "warn", `<p><b>You're on the testnet.</b> Wallets made here use test money only and can't hold real funds. For real payments, switch the network (top right) to <b>Celo mainnet</b> first.</p>`)
-    : banner("info", "info", `<p><b>You're on Celo mainnet:</b> real money. Each wallet works only on the network it was created on.</p>`);
+  const netNote = banner("info", "info", `<p><b>Celo mainnet, real money.</b> Your wallet is created and set up on Celo mainnet, and only works there.</p>`);
   show(`${head("Step 1 · Wallet", "Your own dollar wallet", "Paysworn pays from <b>your</b> smart wallet. A passkey on this device protects it: Face ID, a fingerprint, Windows Hello or a PIN. There's no seed phrase, and nobody else can move your money, Paysworn included.")}
     <div class="options">
       <button class="option primary" id="create" type="button">
         <span class="oi">${icon("fingerprint")}</span>
         <span class="ot">Create a wallet ${icon("arrow")}</span>
-        <span class="od">Make a new passkey wallet on Celo. Takes a few seconds.</span>
+        <span class="od">Make a new passkey wallet on Celo mainnet. Takes a few seconds.</span>
       </button>
       <button class="option" id="signin" type="button">
         <span class="oi">${icon("key")}</span>
@@ -193,10 +185,7 @@ function viewWallet() {
     </div>
     <div style="margin-top:16px">${netNote}</div>
     <div id="passkey-warn" class="stack" style="margin-top:12px"></div>
-    <div id="msg" class="status-line" role="status"></div>
-    ${isTestnet() ? `<div class="testnet-box">
-      <div><p class="small"><b>Just trying the testnet demo?</b></p><p class="small muted">A temporary wallet lives only in this tab's memory and disappears when you close it. Never use one for real money.</p></div>
-      <button class="btn btn-sm" id="temp" type="button">Use a temporary wallet</button></div>` : ""}`);
+    <div id="msg" class="status-line" role="status"></div>`);
 
   // Not every browser can create passkeys (embedded webviews, for example). Say so up front.
   void (async () => {
@@ -208,7 +197,7 @@ function viewWallet() {
     else if (!platform) box.innerHTML = banner("warn", "warn", `<p><b>No built-in passkey on this device.</b></p><p>You can still continue with your phone or a security key when prompted, or open this page on your phone.</p>`);
   })();
 
-  const buttons = () => [$<HTMLButtonElement>("#create"), $<HTMLButtonElement>("#signin"), document.querySelector<HTMLButtonElement>("#temp")].filter(Boolean) as HTMLButtonElement[];
+  const buttons = () => [$<HTMLButtonElement>("#create"), $<HTMLButtonElement>("#signin")];
   const working = (t: string) => { $("#msg").innerHTML = `<span class="spinner"></span>${esc(t)}`; buttons().forEach((b) => (b.disabled = true)); };
   const fail = (e: unknown) => { $("#msg").innerHTML = banner("bad", "alert", `<p>${esc(explain(e))}</p>`); buttons().forEach((b) => (b.disabled = false)); };
   $("#create").onclick = async () => {
@@ -217,14 +206,6 @@ function viewWallet() {
       const r = await altana().createPasskeyWallet({ name: passkeyName() });
       rememberPasskeyWallet(r.address, r.signer); // so this device can reopen it before its first transaction
       wallet = r; signer = r.signer; toast("Wallet created"); go("Fund");
-    } catch (e) { fail(e); }
-  };
-  if (isTestnet()) $("#temp").onclick = async () => {
-    working("Creating a temporary testnet wallet…");
-    try {
-      const s = createHeadlessPasskey(); // in-memory P256 key; testnet demo only
-      const w = await altana().createWallet({ signer: s });
-      wallet = { ...w, signer: s } as typeof wallet; signer = s; go("Fund");
     } catch (e) { fail(e); }
   };
   $("#signin").onclick = async () => {
@@ -242,51 +223,49 @@ let balTimer: number | undefined;
 async function viewFund() {
   const c = cfg();
   const sym = c.dollar.symbol;
-  if (!isTestnet()) {
+  {
     // Never show a funding address for a wallet the mainnet relay doesn't know: funds sent there are stranded.
     show(`${head("Step 2 · Fund", "Checking your wallet…")}<div class="status-line"><span class="spinner"></span>Checking this wallet is set up for Celo mainnet before you send anything…</div>`);
     const known = await relayKnowsWallet(CELO.relayUrl ?? "https://relay.altana.network", c.chainId, wallet!.address);
     if (step !== "Fund") return;
     if (known === "unknown") {
       show(`${head("Step 2 · Fund", "Don't fund this wallet on mainnet")}
-        ${banner("bad", "stop", `<p><b>Wallet <span class="mono">${esc(short(wallet!.address))}</span> isn't set up for Celo mainnet.</b> It was most likely created while the app was on testnet. A wallet's address looks the same on every network, but its setup only exists on the network it was made on, so <b>money sent to it on mainnet can't be used or moved</b>.</p><p>Create a new wallet with the network set to <b>Celo mainnet</b>, and fund that one instead.</p>`)}
+        ${banner("bad", "stop", `<p><b>Wallet <span class="mono">${esc(short(wallet!.address))}</span> isn't set up for Celo mainnet.</b> It was created elsewhere, for example on a test network. A wallet's address looks the same on every network, but its setup only exists where it was made, so <b>money sent to it on Celo mainnet can't be used or moved</b>.</p><p>Create a new wallet here, and fund that one instead.</p>`)}
         <div class="actions"><button class="btn btn-primary btn-lg" id="new-wallet" type="button">${icon("fingerprint")} Create a mainnet wallet</button></div>`);
       $("#new-wallet").onclick = () => { client = undefined; wallet = undefined; signer = undefined; go("Wallet"); };
       return;
     }
     if (known === "error") toast("Couldn't confirm this wallet with Altana's relay. Check the address carefully before sending.", "bad");
   }
-  show(`${head("Step 2 · Fund", "Add funds to your wallet", isTestnet() ? "On testnet, Paysworn can send you test dollars and CELO for fees." : `Send ${esc(sym)} for the payments and a little CELO for one-time setup and network fees, on the <b>Celo</b> network.`)}
+  // What setup really costs, from the live onchain key-registration fee ($0.50 each, paid in CELO): three
+  // registrations (wallet, Converter key, Payer key) with the relay's 10% margin, plus relay fees and a reserve.
+  let needWei = parseEther("36");
+  try {
+    const fee = await pc().readContract({ address: KEYSTORE_FEE_ORACLE, abi: parseAbi(["function getRegistrationFeeInWei() view returns (uint256)"]), functionName: "getRegistrationFeeInWei" });
+    needWei = (fee * 31n) / 10n + parseEther("1.5");
+  } catch { /* fall back to the conservative estimate */ }
+  if (step !== "Fund") return;
+  const needCelo = Math.ceil(Number(formatEther(needWei)));
+  show(`${head("Step 2 · Fund", "Add funds to your wallet", `Send ${esc(sym)} for the payments and CELO for one-time setup and network fees, on the <b>Celo</b> network.`)}
     <div class="fund">
       <div class="qr" aria-label="QR code of your wallet address" role="img">${qrSvg(wallet!.address)}</div>
       <div class="fund-info">
         <div class="field"><span class="label">Your wallet address on Celo</span>
           <div class="addr-box"><span class="mono">${esc(wallet!.address)}</span>${copyButton(wallet!.address, "Copy address")}</div></div>
-        ${isTestnet()
-          ? `${banner("warn", "warn", `<p><b>Testnet wallet: test money only.</b> Never send real CELO or USD₮ to this address. It only works on the Celo Sepolia testnet.</p>`)}
-             <button class="btn" id="faucet" type="button">${icon("zap")} Get test funds</button>`
-          : `<ul class="checklist small">
-              <li>${icon("coins")}<span><b>${esc(sym)}</b> for the payments. Textile's minimum is $1 per conversion.</span></li>
-              <li>${icon("key")}<span><b>About $2 of CELO</b> for setup: three one-time key registrations at $0.50 each, plus network fees. The exact amount is checked before you sign.</span></li>
-              <li>${icon("send")}<span>A plain transfer from any wallet or exchange that supports <b>Celo</b> works.</span></li></ul>`}
+        <ul class="checklist small">
+          <li>${icon("coins")}<span><b>${esc(sym)}</b> (Tether, <span class="mono">${esc(short(c.dollar.address))}</span>) for the payments: at least $1.03 per payment, Textile's $1 minimum plus a margin.</span></li>
+          <li>${icon("key")}<span><b>About ${needCelo} CELO</b> for setup: three one-time key registrations at $0.50 each (paid in CELO), plus network fees. Checked again before you sign.</span></li>
+          <li>${icon("send")}<span>Send on the <b>Celo</b> network only. A plain transfer from any wallet or exchange that supports Celo works.</span></li></ul>
       </div>
     </div>
     <div class="section-title" style="margin-top:28px">${icon("activity")} Balances <span class="live-note"><span class="dot live ok-text"></span> updating live</span></div>
     <div class="tiles" id="bal">
-      <div class="tile" id="t-celo"><div class="k">CELO <span class="tiny">for fees</span></div><div class="v"><span class="skeleton" style="width:80px;height:24px"></span></div><div class="s">Need at least 0.5 to continue</div></div>
-      <div class="tile" id="t-usd"><div class="k">${esc(sym)} <span class="tiny">for payments</span></div><div class="v"><span class="skeleton" style="width:80px;height:24px"></span></div><div class="s">Any amount to start</div></div>
+      <div class="tile" id="t-celo"><div class="k">CELO <span class="tiny">for setup and fees</span></div><div class="v"><span class="skeleton" style="width:80px;height:24px"></span></div><div class="s">Need about ${needCelo}</div></div>
+      <div class="tile" id="t-usd"><div class="k">${esc(sym)} <span class="tiny">for payments</span></div><div class="v"><span class="skeleton" style="width:80px;height:24px"></span></div><div class="s">Need at least 1.03</div></div>
     </div>
     <div id="msg" class="status-line" role="status"></div>
     <div class="actions"><span class="spacer"></span><button class="btn btn-primary btn-lg" id="next" disabled>Continue ${icon("arrow")}</button></div>`);
   $("#next").onclick = () => { clearInterval(balTimer); go("Pact"); };
-  if (isTestnet()) $("#faucet").onclick = async () => {
-    const b = $<HTMLButtonElement>("#faucet"); busy(b, true); $("#msg").innerHTML = `<span class="spinner"></span>Sending test funds. This takes about ten seconds…`;
-    try {
-      const r = await agentApi.fundTestnet(API, wallet!.address);
-      $("#msg").innerHTML = banner("ok", "checkCircle", `<p>Sent ${r.tUSD} tUSD${r.celo ? ` and ${r.celo} CELO` : ""}. Balances update in a few seconds.</p>`);
-      busy(b, false); b.disabled = true; void refresh();
-    } catch (e) { $("#msg").innerHTML = banner("bad", "alert", `<p>${esc(explain(e))}</p>`); busy(b, false); }
-  };
   const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)"]);
   const tile = (id: string, value: string, ok: boolean, note: string) => {
     const t = document.getElementById(id); if (!t) return;
@@ -298,9 +277,9 @@ async function viewFund() {
     if (step !== "Fund") return clearInterval(balTimer);
     try {
       const [celo, dollars] = await Promise.all([pc().getBalance({ address: wallet!.address }), pc().readContract({ address: c.dollar.address, abi: erc20, functionName: "balanceOf", args: [wallet!.address] })]);
-      const celoOk = celo >= parseEther("0.5"), usdOk = dollars > 0n;
-      tile("t-celo", Number(formatEther(celo)).toLocaleString(undefined, { maximumFractionDigits: 4 }), celoOk, celoOk ? "Enough to continue" : "Need at least 0.5 to continue");
-      tile("t-usd", Number(formatUnits(dollars, 6)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), usdOk, usdOk ? "Ready for payments" : "Any amount to start");
+      const celoOk = celo >= needWei, usdOk = dollars >= 1_030_000n;
+      tile("t-celo", Number(formatEther(celo)).toLocaleString(undefined, { maximumFractionDigits: 4 }), celoOk, celoOk ? "Enough for setup" : `Need about ${needCelo}`);
+      tile("t-usd", Number(formatUnits(dollars, 6)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), usdOk, usdOk ? "Ready for payments" : "Need at least 1.03");
       $<HTMLButtonElement>("#next").disabled = !(celoOk && usdOk);
     } catch { /* transient RPC error: next poll */ }
   };
@@ -310,11 +289,11 @@ async function viewFund() {
 // ---------------------------------------------------------------- 3. pact
 function viewPact() {
   const c = cfg(), p = loadProgress();
-  const intervals: [number, string][] = isTestnet() ? [[300, "Every 5 min"], [900, "Every 15 min"], [3600, "Hourly"]] : [[86_400, "Daily"], [2 * 86_400, "Every 2 days"], [7 * 86_400, "Weekly"], [30 * 86_400, "Every 30 days"]];
-  const windows: [number, string][] = isTestnet() ? [[0, "Pay when due"], [60, "Up to 1 min"], [120, "Up to 2 min"]] : [[0, "Pay when due"], [3600, "Up to 1 hour"], [6 * 3600, "Up to 6 hours"], [12 * 3600, "Up to 12 hours"]];
+  const intervals: [number, string][] = [[86_400, "Daily"], [2 * 86_400, "Every 2 days"], [7 * 86_400, "Weekly"], [30 * 86_400, "Every 30 days"]];
+  const windows: [number, string][] = [[0, "Pay when due"], [3600, "Up to 1 hour"], [6 * 3600, "Up to 6 hours"], [12 * 3600, "Up to 12 hours"]];
   const local0 = p.params?.local.symbol ?? c.locals[0]!.symbol;
-  const interval0 = p.params?.intervalSeconds ?? intervals[isTestnet() ? 0 : 2]![0];
-  const window0 = p.policy?.windowSeconds ?? (isTestnet() ? 60 : 6 * 3600);
+  const interval0 = p.params?.intervalSeconds ?? intervals[2]![0];
+  const window0 = p.policy?.windowSeconds ?? 6 * 3600;
   const radios = (name: string, items: [number | string, string][], checked: number | string, extra?: (v: number | string) => string) =>
     `<fieldset class="seg" id="${name}-group"><legend class="sr-only">${name}</legend>${items.map(([v, l], i) =>
       `<input type="radio" name="${name}" id="${name}-${i}" value="${esc(v)}"${String(v) === String(checked) ? " checked" : ""}><label for="${name}-${i}">${extra ? extra(v) : ""}${esc(l)}</label>`).join("")}</fieldset>`;
@@ -332,7 +311,7 @@ function viewPact() {
       </div>
       <div class="field">
         <label class="label" for="amount">Amount per payment <span class="hint">Exactly this much arrives, every time.</span></label>
-        <div class="input-group big"><span class="affix" id="amount-sym">₦</span><input class="input" id="amount" inputmode="decimal" autocomplete="off" value="${esc(p.params ? formatUnits(BigInt(p.params.amountPerPayment), p.params.local.decimals) : isTestnet() ? "2000" : "5000")}"><span class="affix" id="amount-code"></span></div>
+        <div class="input-group big"><span class="affix" id="amount-sym">₦</span><input class="input" id="amount" inputmode="decimal" autocomplete="off" value="${esc(p.params ? formatUnits(BigInt(p.params.amountPerPayment), p.params.local.decimals) : "1600")}"><span class="affix" id="amount-code"></span></div>
       </div>
       <div class="quote" id="quote" aria-live="polite"></div>
       <div class="field">
@@ -344,7 +323,7 @@ function viewPact() {
         ${radios("window", windows, window0)}
       </div>
       <div class="field-row">
-        <div class="field"><label class="label" for="days">Runs for <span class="hint">days, 1–365</span></label><div class="input-group"><input class="input" id="days" inputmode="numeric" value="${esc(p.params?.durationDays ?? (isTestnet() ? 2 : 30))}"><span class="affix">days</span></div></div>
+        <div class="field"><label class="label" for="days">Runs for <span class="hint">days, 1–365</span></label><div class="input-group"><input class="input" id="days" inputmode="numeric" value="${esc(p.params?.durationDays ?? 30)}"><span class="affix">days</span></div></div>
         <div class="field"><label class="label" for="payments">Payments to budget <span class="hint">a hard lifetime cap</span></label><div class="input-group"><input class="input" id="payments" inputmode="numeric" value="${esc(p.params?.payments ?? 4)}"><span class="affix">payments</span></div></div>
       </div>
       <details class="disclosure" style="margin-top:22px"${p.policy?.targetRate || p.policy?.floorRate || p.baselineCostPct !== undefined ? " open" : ""}>
@@ -406,7 +385,7 @@ function viewPact() {
           </div><p class="tiny muted quote-foot">${icon("info")} Live Textile FX quote. The agent re-quotes at payment time and only converts within your limits.</p>`;
         // Textile fills conversions of at least $1. Ask for a 3% margin so a small rate move by payment time
         // can't push the conversion under the minimum (the quote would then be refused when the payment is due).
-        if (!isTestnet() && r.dollarsNeeded < MIN_CONVERSION_USD) {
+        if (r.dollarsNeeded < MIN_CONVERSION_USD) {
           const minLocal = Math.ceil(MIN_CONVERSION_USD * r.rate);
           $("#quote").insertAdjacentHTML("beforeend", `<div style="margin-top:10px">${banner("warn", "warn", `<p><b>Below Textile's minimum.</b> Each conversion must be at least $1, so pay at least <b>${esc(money(minLocal, local().symbol, 0))}</b> per payment.</p>`)}</div>`);
           $<HTMLButtonElement>("#next").disabled = true;
@@ -445,7 +424,7 @@ function viewPact() {
       target !== undefined && floor !== undefined && target < floor && "The target rate must be at least the floor.",
       baseline !== undefined && !(baseline >= 0 && baseline <= 50) && "Your current cost must be between 0 and 50%.",
       !live && "Wait for the live price.",
-      !isTestnet() && live && live.dollarsNeeded < MIN_CONVERSION_USD && "Each payment must convert at least $1 (Textile's minimum): raise the amount.",
+      live && live.dollarsNeeded < MIN_CONVERSION_USD && "Each payment must convert at least $1 (Textile's minimum): raise the amount.",
     ].filter((x): x is string => !!x);
     if (errs.length) {
       $("#msg").innerHTML = `<div style="margin-top:18px">${banner("bad", "alert", `<p><b>Please fix ${errs.length === 1 ? "this" : "these"} first:</b></p><ul class="errs">${errs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`)}</div>`;
@@ -604,12 +583,7 @@ function viewDone() {
       const celo = (w: bigint) => Number(formatEther(w)).toLocaleString(undefined, { maximumFractionDigits: 4 });
       if (!q.enough) {
         busy(b, false);
-        $("#msg").innerHTML = banner("warn", "warn", `<p><b>Your wallet needs more CELO to stop payments.</b> The network fee is about ${celo(q.neededWei)} CELO and the wallet holds ${celo(q.haveWei)}.</p><p>Send CELO to <span class="mono">${esc(short(wallet!.address))}</span>${copyButton(wallet!.address, "Copy address")}, then press Stop payments again.${isTestnet() ? ` <button class="link-btn" id="topup" type="button">Get test funds</button>` : ""}</p>`);
-        document.getElementById("topup")?.addEventListener("click", async (e) => {
-          const t = e.currentTarget as HTMLButtonElement; t.disabled = true; t.textContent = "Sending…";
-          try { await agentApi.fundTestnet(API, wallet!.address); t.textContent = "Sent. Try Stop payments again in a few seconds."; }
-          catch (err) { t.textContent = explain(err); }
-        });
+        $("#msg").innerHTML = banner("warn", "warn", `<p><b>Your wallet needs more CELO to stop payments.</b> The network fee is about ${celo(q.neededWei)} CELO and the wallet holds ${celo(q.haveWei)}.</p><p>Send CELO to <span class="mono">${esc(short(wallet!.address))}</span>${copyButton(wallet!.address, "Copy address")}, then press Stop payments again.</p>`);
         return;
       }
       fee = `<p>Network fee: about <b>${celo(q.neededWei)} CELO</b>, paid from your wallet.</p>`;

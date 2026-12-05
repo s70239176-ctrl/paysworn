@@ -1,7 +1,7 @@
 // Payee proof page: reads a PayeeLock pact, the payer's Altana agent keys and their onchain limits, the
 // funding, and the payment history, straight from Celo. No Paysworn server is involved.
 import { createPublicClient, formatUnits, getAddress, http, isAddress, parseAbi, parseAbiItem, toFunctionSelector, zeroAddress, type Hex } from "viem";
-import { celo, celoSepolia } from "viem/chains";
+import { celo } from "viem/chains";
 import { $, addrLink, copyButton, currency, day, esc, every, icon, mountChrome, relative, seal, short, txLink, when, type SealKind } from "../shared/ui.js";
 import "./proof.css";
 
@@ -11,33 +11,28 @@ for (const [id, ic, t] of [["pact-title", "scroll", "The pact"], ["keys-title", 
   $(`#${id}`).innerHTML = `${icon(ic)} ${t}`;
 
 // ---------------------------------------------------------------- networks & official deployments
-const deployed = import.meta.glob<{ payeeLock?: string; payeeLockBlock?: string }>("../../deployments/{testnet,mainnet}.json", { eager: true, import: "default" });
-const dep = (n: string) => deployed[`../../deployments/${n}.json`] ?? {};
-const NETS = {
-  testnet: { chain: celoSepolia, rpc: "https://forno.celo-sepolia.celo-testnet.org", explorer: "https://celo-sepolia.blockscout.com", label: "Celo Sepolia testnet",
-    lock: dep("testnet").payeeLock ?? null, fromBlock: BigInt(dep("testnet").payeeLockBlock ?? "0") },
-  mainnet: { chain: celo, rpc: "https://forno.celo.org", explorer: "https://celoscan.io", label: "Celo mainnet",
-    lock: dep("mainnet").payeeLock ?? null, fromBlock: BigInt(dep("mainnet").payeeLockBlock ?? "0") },
-};
+// Paysworn runs on Celo mainnet only. The official PayeeLock is compiled in from deployments/mainnet.json.
+import mainnetDeployment from "../../deployments/mainnet.json";
+const NET = { chain: celo, rpc: "https://forno.celo.org", explorer: "https://celoscan.io", label: "Celo mainnet",
+  lock: mainnetDeployment.payeeLock as string, fromBlock: BigInt(mainnetDeployment.payeeLockBlock) };
 
 const q = new URLSearchParams(location.search);
-const netName: keyof typeof NETS = q.get("net") === "testnet" ? "testnet" : q.get("net") === "mainnet" ? "mainnet" : NETS.mainnet.lock ? "mainnet" : "testnet";
-const NET = NETS[netName];
+// Old links may name another network; this page reads Celo mainnet only and says so instead of guessing.
+const otherNetwork = q.has("net") && q.get("net") !== "mainnet";
 const lockParam = q.get("lock");
-const LOCK = lockParam && isAddress(lockParam) ? getAddress(lockParam) : NET.lock ? getAddress(NET.lock) : null;
+const LOCK = lockParam && isAddress(lockParam) ? getAddress(lockParam) : getAddress(NET.lock);
 const unofficial = !!LOCK && !!NET.lock && LOCK !== getAddress(NET.lock);
 const pactParam = q.get("pact");
 const PACT = pactParam && /^\d{1,30}$/.test(pactParam) ? BigInt(pactParam) : null;
 const pc = createPublicClient({ chain: NET.chain, transport: http(NET.rpc, { batch: true, retryCount: 2 }) });
 
-$<HTMLSelectElement>("#lk-net").value = netName;
 if (PACT !== null) $<HTMLInputElement>("#lk-pact").value = String(PACT);
 $("#lookup").addEventListener("submit", (e) => {
   e.preventDefault();
   const f = new FormData(e.target as HTMLFormElement);
   const pact = String(f.get("pact") ?? "").trim();
   if (!/^\d+$/.test(pact)) return $<HTMLInputElement>("#lk-pact").setAttribute("aria-invalid", "true");
-  location.href = `${location.pathname}?net=${encodeURIComponent(String(f.get("net")))}&pact=${pact}`;
+  location.href = `${location.pathname}?pact=${pact}`;
 });
 
 // ---------------------------------------------------------------- chain ABIs
@@ -49,7 +44,7 @@ const lockAbi = parseAbi([
 const paidEvent = parseAbiItem("event PactPaid(uint256 indexed pactId, address indexed payee, uint256 amount, uint256 paymentNumber)");
 const erc20 = parseAbi(["function symbol() view returns (string)", "function decimals() view returns (uint8)",
   "function balanceOf(address) view returns (uint256)", "function allowance(address,address) view returns (uint256)"]);
-// Altana account reads (verified against @altananetwork/sdk 1.2.0 and live Celo Sepolia).
+// Altana account reads (verified against @altananetwork/sdk 1.2.0).
 const accountAbi = [
   { name: "getKeys", type: "function", stateMutability: "view", inputs: [], outputs: [
     { name: "keys", type: "tuple[]", components: [{ name: "expiry", type: "uint40" }, { name: "keyType", type: "uint8" }, { name: "isSuperAdmin", type: "bool" }, { name: "publicKey", type: "bytes" }] },
@@ -96,10 +91,14 @@ function verdict(kind: SealKind, badge: string, title: string, text: string, blo
 $("#refresh").addEventListener("click", () => location.reload());
 
 if (unofficial) $("#lock-warning").innerHTML = `<div class="banner bad" role="alert">${icon("shieldAlert")}<div><p><b>This link points to a contract that is not Paysworn's official PayeeLock.</b></p>
-  <p>Official ${esc(NET.label)} PayeeLock: ${addrLink(NET.explorer, NET.lock!)}. This page is reading ${addrLink(NET.explorer, LOCK!)}. Don't rely on what it shows unless you trust whoever sent the link. <a href="?net=${netName}${PACT !== null ? `&pact=${PACT}` : ""}">Check the official contract instead</a>.</p></div></div>`;
+  <p>Official ${esc(NET.label)} PayeeLock: ${addrLink(NET.explorer, NET.lock!)}. This page is reading ${addrLink(NET.explorer, LOCK!)}. Don't rely on what it shows unless you trust whoever sent the link. <a href="?${PACT !== null ? `pact=${PACT}` : ""}">Check the official contract instead</a>.</p></div></div>`;
 
 // ---------------------------------------------------------------- main read
 async function main() {
+  if (otherNetwork) {
+    $("#pact-card").hidden = true;
+    return verdict("warn", "Mainnet only", "This link is for another network", "Paysworn runs on Celo mainnet only, and this page reads mainnet pacts. The link you opened points to a pact on a different network, so it isn't shown here. Ask the payer for a mainnet link, or enter a mainnet pact number.");
+  }
   if (PACT === null) {
     $("#pact-card").hidden = true;
     verdict("pending", "Enter a pact", "Verify a payment pact", "Enter the pact number from the link the payer sent you. This page then reads the mandate, the agent's authority and the payment history straight from Celo.");
@@ -107,7 +106,6 @@ async function main() {
     $<HTMLInputElement>("#lk-pact").focus();
     return;
   }
-  if (!LOCK) return verdict("warn", "Not deployed yet", `No ${NET.label} PayeeLock yet`, "Paysworn's contract address for this network will be published here at launch. Try the testnet instead.");
   const lock = LOCK;
 
   const p = await pc.readContract({ address: lock, abi: lockAbi, functionName: "pact", args: [PACT] }).catch(() => null);
