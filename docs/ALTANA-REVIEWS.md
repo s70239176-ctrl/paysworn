@@ -69,6 +69,24 @@ That's plausible, given passkey (P256) admin registration plus two session regis
 
 ---
 
+## 5. A passkey wallet created on testnet has the same address on mainnet, but funds sent to it there are stranded
+
+**Severity:** high (loss of user funds). **Seen:** Celo mainnet, 5 Dec 2026, with real funds.
+
+**What happens:**
+1. `createPasskeyWallet()` on a testnet client provisions the wallet on the **testnet** relay. The authorization is signed for chain ID **0** with nonce 0, delegating to the testnet `EIP7702Proxy` (`0x4f4d…c3d6`). The pre-call authorizing the passkey uses a multichain nonce (`0xc1d0…`). The temporary key is then discarded.
+2. The wallet's address is identical on every chain, so nothing warns a user who sends **mainnet** funds to it. Here: 35.1 CELO and 2.2637 USD₮ to `0x06055b149B09Fa100308A2D7C4E1b873F03FBa93` on Celo.
+3. On mainnet, the first `execute` fails with `wallet_unknown_to_relay` ("Invalid authorization item. Create a new wallet to continue."). The mainnet relay has no record (`wallet_getKeys` → `eoa not delegated`). The stored chain-0 authorization points at testnet contracts that don't exist on Celo mainnet (the mainnet relay uses `accountProxy 0xc0f1…`, `accountImplementation 0x4b5d…`). Nobody holds a key that can sign a new authorization.
+
+**Why it matters:** the SDK's error tells the user to create a new wallet, so their funds look lost. Testnet-first onboarding (a common flow) leads straight into this.
+
+**Suggestions:**
+- Warn in the SDK and docs that a passkey wallet belongs to the network set it was created for, despite its chain-agnostic address. Consider exposing `isProvisionedOn(network)` (we used the relay's `wallet_getKeys`, which returns stored keys for provisioned-but-unused wallets and `eoa not delegated` otherwise).
+- Recovery: the testnet `EIP7702Proxy` and `IthacaAccount` were deployed through the Safe singleton CREATE2 factory (`0x914d…43d7`), which exists on Celo mainnet. Deploying the same contracts at the same addresses there, and letting the mainnet relay accept the stored testnet record (it is chain-agnostic), would unlock wallets in this state.
+- Related: `recoverFromPasskey()` cannot reopen a provisioned wallet before its first transaction (its admin key isn't in KeyStore yet), so users who fund first and reload lose access in the UI. We recover the P-256 public key from two passkey assertions instead (`src/passkeyRecover.ts`).
+
+**Our mitigation (shipped):** on mainnet, the Paysworn app checks the relay knows the wallet before ever showing a funding address, and labels testnet wallets "test money only". Verified on the live site in both directions: a testnet-made wallet is refused on mainnet, and a mainnet-made wallet passes, including after reload and sign-in.
+
 ## Not filing (already documented by Altana)
 
 - x402 spend caps are SDK-side only (`x402SpendCap.ts` says so).

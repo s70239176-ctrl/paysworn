@@ -95,3 +95,13 @@ The agent service runs on Render's free tier (https://paysworn-agent.onrender.co
 3. Fund it and sign. The first transaction confirms with the rebuilt key (pact #9 on Celo Sepolia, setup, both grants and the agent's handover).
 
 This also confirms the relay applies a never-used wallet's stored setup at its first transaction.
+
+## Mainnet: a testnet-made wallet received mainnet funds (5 Dec)
+
+The first real pact failed at "Create the pact" with "Invalid authorization item". The payer's wallet `0x0605…Ba93` had been created while the app was on testnet (its default), then funded on mainnet. Its setup exists only on Altana's testnet relay and points at testnet-only contracts, so the 35.1 CELO + 2.2637 USD₮ on mainnet can't be moved by anyone today. Details, evidence and a rescue path for Altana are in [`ALTANA-REVIEWS.md` #5](ALTANA-REVIEWS.md).
+
+**Shipped so it can't recur:**
+- On mainnet, the app asks Altana's relay whether it knows the wallet before showing any funding address, and refuses with an explanation if not.
+- Wallet and Fund screens say which network you're on; testnet wallets are labelled "test money only".
+
+Verified on the live site with a virtual passkey: a testnet-made wallet is refused on mainnet; a mainnet-made wallet passes, including after reload and sign-in.
