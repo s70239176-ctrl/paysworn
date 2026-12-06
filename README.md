@@ -85,11 +85,11 @@ Design choices behind this:
 | ERC-8004 identity | ✅ **Mainnet agent #10258** ([tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f), tagged) · testnet agent #1207 ([tx](https://celo-sepolia.blockscout.com/tx/0xaa93b09cb4452d96a6b792f60459875896f011cef7c85c3c665a29bc0a1cf046)) |
 | PayeeLock on mainnet | ✅ [`0x67cf…7ba3`](https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3) ([deploy tx](https://celoscan.io/tx/0x639d8317c5b77baa65235eba51587012a40158fd5937ce391add5d91a509f35e), tagged; runtime bytecode verified identical to the tested build) |
 | Attribution tag `celo_5dd113c1f89b` on every tx | ✅ Built in where clients are created. Verified with `verifyTx` on plain txs, contract creations and Altana relay intents (`altana,celo_5dd113c1f89b`) |
-| **Corridors:** tagged Textile FX conversion in a listed corridor, in the product flow | ✅ Mainnet venue built and live-checked (exact-output previews on cNGN, IDRX, wARS, wBRL; firm-quote path) · ⏳ first mainnet conversion |
-| **Corridors:** local stablecoin reaches a recipient outside the team | ⏳ Mainnet, with a named payee |
-| **Altana:** agent acts from an Altana wallet on Celo mainnet | ✅ Testnet · ⏳ mainnet |
+| **Corridors:** tagged Textile FX conversion in a listed corridor, in the product flow | ✅ Mainnet USD₮ → cNGN, exact output ₦1,600: [conversion 1](https://celoscan.io/tx/0x642e348348ba6322504bc6e5f5633a067342b292ef63439e9eb9d6497ffe2be2) (+6.14% vs official), [conversion 2](https://celoscan.io/tx/0x6acf840e2b7d6f9fe51e3c31620f03d071a7ea5273e2071da40fcb3a0805cc31) (+6.74%) |
+| **Corridors:** local stablecoin reaches a recipient outside the team | ✅ Mainnet: [₦1,600 → `0xB41f…Ee31`](https://celoscan.io/tx/0x95531889a8ebf4011abfd7a2e327f3407b4239a0a4144b93cb80c797ce44b281), [₦1,600 → `0xE36f…0942`](https://celoscan.io/tx/0x983afc65908bab773fdb4d5756805e61a1bf8112c13fe954998ed0945a8dcafa) |
+| **Altana:** agent acts from an Altana wallet on Celo mainnet | ✅ Mainnet: passkey wallet `0x8f4A…6a65`; owner intents and the agent's conversions and payments, all tagged (`docs/SUBMISSION.md`) |
 | **Altana:** session key with spend cap, allowlist and expiry, shown in demo | ✅ Two sessions, each with all three |
-| **Altana:** revoke tx and the agent being stopped | ✅ [revoke](https://celo-sepolia.blockscout.com/tx/0xc5f9d5442379550c9ef4aae6bcac8fc49c994cc2c0919a841f8453f36f6e2d16), Payer key refused, Converter unaffected |
+| **Altana:** revoke tx and the agent being stopped | ✅ Mainnet [revoke](https://celoscan.io/tx/0xef1cb9cb9bf55e2815b0e2844400bb582eb695ce6707b4c7407acd089d2dfd7f): the agent logged "stopped: the owner revoked the Payer key", and the proof page reads "Agent stopped" |
 
 ## Named user
 
