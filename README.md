@@ -93,13 +93,14 @@ Design choices behind this:
 
 ## Named user
 
-**Ernest Amachree (payer) and Psalm (payee).** Ernest keeps dollars (USD₮) in his own passkey wallet on Celo mainnet. He owed Psalm for a new remote, priced in naira. Instead of buying naira and sending it by hand, he set up a Paysworn pact: ₦1,600 to Psalm's Celo wallet `0xE36f3B98e8f4D18d81924FD977DC52dcee1F0942`.
+**Ernest Amachree (payer) and Psalm (payee).** Ernest keeps dollars (USD₮) in his own passkey wallet on Celo mainnet. He owed Psalm, who runs a shop, for a new remote, priced in naira. Psalm agreed to be named here. Instead of buying naira and sending it by hand, he set up a Paysworn pact: ₦1,600 to Psalm's Celo wallet `0xE36f3B98e8f4D18d81924FD977DC52dcee1F0942`.
 
 - **How it went.** Ernest first set the pact up for a different recipient, who then couldn't take part (that pact's one payment, ₦1,600, reached them). He used **Change who you pay** to point it at Psalm in one passkey signature. The agent kept its keys, so there were no new key fees; the network fee was about $0.01, paid in CELO. Within seconds the agent bought exactly ₦1,600 through Textile FX and [paid Psalm](https://celoscan.io/tx/0x983afc65908bab773fdb4d5756805e61a1bf8112c13fe954998ed0945a8dcafa) (6 Dec 2026, 00:22 UTC).
 - **What it cost.** **$1.0977**, all fees included, at **₦1,457.55 per dollar**. That's **+6.74%** more naira per dollar than the official mid-market rate (₦1,365.57, from open.er-api at the time). Buying the same ₦1,600 at the official rate would have cost $1.1717, so Ernest spent **$0.074 less (6.3%)**. ([conversion](https://celoscan.io/tx/0x6acf840e2b7d6f9fe51e3c31620f03d071a7ea5273e2071da40fcb3a0805cc31))
+- **Against a typical way of sending money.** Sending $200 to Sub-Saharan Africa through traditional channels costs **8.78%** on average (World Bank, Remittance Prices Worldwide, Q1 2025). At that cost, the same ₦1,600 would have taken about **$1.27**. Paysworn's **$1.10** is about **$0.18 (13.9%) less**. The benchmark is for $200 transfers; for a payment this small, fixed fees usually make traditional channels cost more, not less, so this comparison flatters them.
 - **What Psalm can check.** The [proof page for pact #1](https://paysworn.vercel.app/proof/?pact=1) shows the payment, the fixed payee and amount, and the agent's limits. Ernest then pressed **Stop payments**, so it now also shows that the agent is stopped ([revoke](https://celoscan.io/tx/0xef1cb9cb9bf55e2815b0e2844400bb582eb695ce6707b4c7407acd089d2dfd7f)).
 
-The saving above is measured against the official mid-market rate, which is what Paysworn's receipt records. Ernest didn't enter what his usual way of paying costs, so the receipt makes no comparison with that.
+The receipt measures against the official mid-market rate. The 8.78% comparison applies a published regional benchmark the same way Paysworn's receipts apply a payer's own baseline (cost at the official rate × 1.0878); it is not Ernest's personal cost.
 
 ## Try it
 
