@@ -222,10 +222,11 @@ async function main() {
     `${head}, from ${esc(short(p.payer))}, until ${esc(day(p.expiry))}. An active agent key is authorised to pay you and the payer has approved a budget for <b>${covered} more payment${covered === 1n ? "" : "s"}</b>. ` +
     (nextAt !== null && nextAt > nowN ? `Next payment: ${esc(relative(nextAt, nowN))}.` : "The next payment can go out now."), block.number);
 
-  // ---- history (chunked log scan from the PayeeLock deployment block, a few chunks at a time)
+  // ---- history (chunked log scan from the PayeeLock deployment block, a few chunks at a time; Celo's public
+  // RPC allows at most 5,000 blocks per log query)
   $("#hist-card").hidden = false;
   $("#hist").innerHTML = `<div class="row muted small"><span class="spinner"></span><span id="hist-progress">Scanning payment history…</span></div>`;
-  const latest = block.number, step = 10_000n, ranges: [bigint, bigint][] = [];
+  const latest = block.number, step = 5_000n, ranges: [bigint, bigint][] = [];
   for (let from = NET.fromBlock; from <= latest; from += step) ranges.push([from, from + step - 1n > latest ? latest : from + step - 1n]);
   const logs: { blockNumber: bigint; transactionHash: Hex; args: { amount?: bigint; paymentNumber?: bigint } }[] = [];
   let done = 0, failed = 0;
