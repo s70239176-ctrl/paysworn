@@ -82,6 +82,7 @@
 /* done */
 .done-hero { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 .done-seal { width: 96px; height: 96px; color: var(--ok); flex: none; }
+.done-seal.bad { color: var(--bad); }
 .done-seal .seal { width: 100%; height: 100%; }
 .done-hero .view-lede { margin-bottom: 0; }
 .share { margin-top: 24px; padding: 18px; border-radius: var(--r-lg); background: var(--ok-bg); border: 1px solid var(--ok-line); display: grid; gap: 12px; }

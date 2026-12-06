@@ -543,15 +543,20 @@ function viewSign() {
 }
 
 // ---------------------------------------------------------------- 5. done
+function doneHead(state: "active" | "stopped" | "ended", pactId: string) {
+  if (state === "stopped") return head("Step 5 · Done", "Payments stopped", `The agent can no longer pay pact <b>#${esc(pactId)}</b>. Its history and receipts stay below, and the payee's proof page says it's stopped.`);
+  if (state === "ended") return head("Step 5 · Done", "This pact has ended", `Pact <b>#${esc(pactId)}</b> is over: it was cancelled, replaced or reached its end date. Its history and receipts stay below.`);
+  return head("Step 5 · Done", "Your pact is live", `Paysworn's agent now handles pact <b>#${esc(pactId)}</b>. It converts and pays on schedule, within the limits you signed.`);
+}
 let statusTimer: number | undefined;
 type ReceiptView = { t: number; dollarsSpent?: number; localDelivered?: number; effectiveRate?: number; vsReferencePct?: number; savedVsBaselineUsd?: number; referenceSource?: string; payTx?: string; convertTx?: string };
 function viewDone() {
   const p = loadProgress(), c = cfg();
   if (!p.proofUrl) return go("Sign");
   const sym = p.params?.local.symbol ?? "";
-  show(`<div class="done-hero">
-      <div class="done-seal">${seal("ok")}</div>
-      <div>${head("Step 5 · Done", "Your pact is live", `Paysworn's agent now handles pact <b>#${esc(p.pactId)}</b>. It converts and pays on schedule, within the limits you signed.`)}</div>
+  show(`<div class="done-hero" id="done-hero">
+      <div class="done-seal">${seal(p.revokedTx ? "bad" : "ok")}</div>
+      <div>${p.revokedTx ? doneHead("stopped", p.pactId!) : doneHead("active", p.pactId!)}</div>
     </div>
     <div class="share">
       <div class="share-text"><div class="label">${icon("eye")} Send this link to the person you pay</div><p class="small muted">It proves, straight from the chain, what they'll receive, that it's funded and who may pay it.</p></div>
@@ -617,7 +622,16 @@ function viewDone() {
     if (step !== "Done") return clearInterval(statusTimer);
     try {
       const s = await agentApi.pact(API, network, p.pactId!);
-      if (agentStatus !== s.status) { agentStatus = s.status; renderSummary(); }
+      if (agentStatus !== s.status) {
+        agentStatus = s.status; renderSummary();
+        // The headline follows the pact's real state (the agent may have stopped since this page loaded).
+        const hero = document.getElementById("done-hero");
+        if (hero && s.status !== "active") {
+          hero.querySelector(".done-seal")!.innerHTML = seal("bad", "Stopped · Read from Celo · ");
+          hero.querySelector(".done-seal")!.classList.add("bad");
+          hero.lastElementChild!.innerHTML = doneHead(s.status === "ended" ? "ended" : "stopped", p.pactId!);
+        }
+      }
       $("#agent-pill").innerHTML = s.status === "active"
         ? `<span class="badge ok"><span class="dot live"></span> Active</span>`
         : `<span class="badge bad">${esc(s.status[0]!.toUpperCase() + s.status.slice(1))}</span>`;

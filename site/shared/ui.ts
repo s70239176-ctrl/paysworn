@@ -1,15 +1,11 @@
 // Shared UI kit for the Paysworn site: fonts, theme, icons, the seal, header/footer, formatting and small
 // interaction helpers (copy, toast, confirm dialog, QR). Framework-free; every template helper escapes input.
 import "@fontsource-variable/fraunces/opsz.css";
-import "@fontsource/ibm-plex-sans/latin-400.css";
-import "@fontsource/ibm-plex-sans/latin-ext-400.css";
-import "@fontsource/ibm-plex-sans/latin-500.css";
-import "@fontsource/ibm-plex-sans/latin-ext-500.css";
-import "@fontsource/ibm-plex-sans/latin-600.css";
-import "@fontsource/ibm-plex-sans/latin-ext-600.css";
-import "@fontsource/ibm-plex-sans/latin-700.css";
-import "@fontsource/ibm-plex-mono/latin-400.css";
-import "@fontsource/ibm-plex-mono/latin-500.css";
+import "@fontsource-variable/instrument-sans/wght.css";
+import "@fontsource-variable/geist-mono/index.css";
+// Glyph fallback only: Instrument Sans and Geist Mono lack ₦ and ₮; the browser takes those from Inter Tight
+// (its subset downloads only when such a character is on the page).
+import "@fontsource-variable/inter-tight/wght.css";
 import "./styles.css";
 import {
   Activity, ArrowLeft, ArrowLeftRight, ArrowRight, BadgeCheck, Ban, CalendarClock, Check, ChevronDown, CircleAlert, CircleCheck,
@@ -86,7 +82,7 @@ export const AGENT_API: string | null = (import.meta.env.VITE_API_BASE as string
 type Page = "home" | "app" | "proof";
 export function mountChrome(page: Page, extra = "") {
   const nav: [string, string, Page | null][] = page === "home"
-    ? [["#how", "How it works", null], ["#security", "Security", null], ["#payees", "For payees", null], ["#status", "Status", null]]
+    ? [["#product", "Product", null], ["#how", "How it works", null], ["#story", "Real payment", null], ["#security", "Security", null], ["#status", "Status", null]]
     : [["/", "Overview", "home"], ["/app/", "Set up a pact", "app"], ["/proof/", "Verify a pact", "proof"]];
   const header = document.createElement("header");
   header.className = "site-header";

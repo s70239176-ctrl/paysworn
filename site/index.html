@@ -6,9 +6,22 @@
   <title>Paysworn: exact local-currency payments from your own wallet</title>
   <meta name="description" content="Paysworn pays the people you owe exact naira, rupiah or pesos, on time, at the best Textile FX price in your pay window. Your dollars stay in your own wallet, under limits the chain enforces.">
   <meta name="theme-color" content="#0f2a1d">
-  <meta property="og:title" content="Paysworn">
-  <meta property="og:description" content="Exact local-currency payments from your own dollar wallet, under limits the chain enforces.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Paysworn">
+  <meta property="og:title" content="Paysworn: exact local-currency payments from your own wallet">
+  <meta property="og:description" content="Exact local-currency payments from your own dollar wallet, under limits the chain enforces. Live on Celo mainnet.">
+  <meta property="og:url" content="https://paysworn.vercel.app/">
+  <meta property="og:image" content="https://paysworn.vercel.app/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Paysworn: pay the people you owe, exactly. A real payment on Celo mainnet: ₦1,600 for $1.0977, +6.74% vs the official rate.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Paysworn: exact local-currency payments from your own wallet">
+  <meta name="twitter:description" content="Exact local-currency payments from your own dollar wallet, under limits the chain enforces. Live on Celo mainnet.">
+  <meta name="twitter:image" content="https://paysworn.vercel.app/og.png">
+  <link rel="canonical" href="https://paysworn.vercel.app/">
   <link rel="icon" href="/paysworn.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <script>if(/[?&]pact=/.test(location.search))location.replace("/proof/"+location.search);try{var t=localStorage.getItem("paysworn:theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
@@ -58,6 +71,29 @@
       <div class="fact"><div class="fv">2 bps</div><div class="fk">Textile FX fee to convert USD₮ into local stablecoins on Celo</div></div>
       <div class="fact"><div class="fv" id="fact-rate">≈ +6%</div><div class="fk">more naira per dollar than the official mid-market rate <span class="src" id="fact-src">Textile's quote for naira on Celo mainnet</span></div></div>
       <div class="fact"><div class="fv">1 tx</div><div class="fk">to revoke the agent; the payee's proof page updates at once</div></div>
+    </div>
+  </section>
+
+  <!-- Product -->
+  <section class="section showcase" id="product">
+    <div class="wrap">
+      <div class="section-head"><p class="eyebrow">The product</p><h2>One app to set it up. One link to prove it.</h2><p class="lede">The payer signs once with a passkey. The agent does the rest, in the open: every conversion and payment shows up in the app, and the person being paid can check all of it from their phone.</p></div>
+      <div class="device-stage">
+        <figure class="browser-frame">
+          <div class="bf-bar" aria-hidden="true"><span></span><span></span><span></span><div class="bf-url"><svg-icon name="lock"></svg-icon> paysworn.vercel.app/app</div></div>
+          <img src="./shots/app-done.webp" width="1100" height="1180" alt="The Paysworn app for a real pact on Celo mainnet: the agent's activity (converted, paid, then stopped by the owner) and a receipt showing +6.74% versus the official rate" loading="lazy" decoding="async">
+        </figure>
+        <figure class="phone-frame">
+          <div class="pf-notch" aria-hidden="true"></div>
+          <img src="./shots/proof-phone-pact.webp" width="390" height="844" alt="The payee's proof page on a phone: the pact, with a fixed payee and amount, read straight from Celo" loading="lazy" decoding="async">
+        </figure>
+      </div>
+      <div class="shots-row">
+        <figure class="shot-card"><div class="shot-img"><img src="./shots/app-pact.webp" alt="Pact form with a live Textile FX quote" loading="lazy" decoding="async"></div><figcaption><b>Live Textile price</b><span>Exact naira out, fees included, against the official rate</span></figcaption></figure>
+        <figure class="shot-card"><div class="shot-img"><img src="./shots/app-review.webp" alt="The mandate review: what each agent key may do" loading="lazy" decoding="async"></div><figcaption><b>A mandate you read before you sign</b><span>Two narrow keys, their caps and the end date</span></figcaption></figure>
+        <figure class="shot-card"><div class="shot-img"><img src="./shots/proof-phone.webp" alt="The proof page after the payer pressed Stop payments: Agent stopped" loading="lazy" decoding="async"></div><figcaption><b>Stop with one tap</b><span>The payee's page says so straight away</span></figcaption></figure>
+      </div>
+      <p class="tiny muted shots-note">Real screens from the live app and a real mainnet pact.</p>
     </div>
   </section>
 
@@ -126,6 +162,34 @@
           <p class="small" style="margin-top:14px">Attacker balance after every attempt: <b>0</b>. <a href="https://github.com/s70239176-ctrl/paysworn/blob/main/docs/REHEARSAL.md" target="_blank" rel="noopener">Read the evidence</a></p>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- Real payment -->
+  <section class="section story" id="story">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">A real payment on Celo mainnet</p>
+        <h2>Psalm got his ₦1,600. Ernest never handed over his dollars.</h2>
+        <p class="lede">Psalm runs a shop. Ernest owed him for a new remote, priced in naira, and keeps his money in dollars. He set up a pact from his own passkey wallet; Paysworn's agent bought exactly ₦1,600 through Textile FX and paid Psalm within seconds.</p>
+        <ul class="ticks">
+          <li><svg-icon name="check"></svg-icon><span><b>Changed who to pay with one signature.</b> The first recipient couldn't take part, so Ernest pointed the pact at Psalm. The agent kept its keys: no new key fees, about $0.01 in network fees.</span></li>
+          <li><svg-icon name="check"></svg-icon><span><b>Stopped with one tap.</b> Afterwards Ernest pressed Stop payments; the agent stopped within minutes and Psalm's proof page says so.</span></li>
+          <li><svg-icon name="check"></svg-icon><span><b>Every step is public.</b> <a href="https://celoscan.io/tx/0x6acf840e2b7d6f9fe51e3c31620f03d071a7ea5273e2071da40fcb3a0805cc31" target="_blank" rel="noopener">Conversion</a> · <a href="https://celoscan.io/tx/0x983afc65908bab773fdb4d5756805e61a1bf8112c13fe954998ed0945a8dcafa" target="_blank" rel="noopener">payment</a> · <a href="https://celoscan.io/tx/0xef1cb9cb9bf55e2815b0e2844400bb582eb695ce6707b4c7407acd089d2dfd7f" target="_blank" rel="noopener">stop</a> · <a href="/proof/?pact=1">Psalm's proof page</a></span></li>
+        </ul>
+      </div>
+      <figure class="story-receipt cert" aria-label="Receipt for Psalm's payment">
+        <div id="story-seal"></div>
+        <span class="eyebrow">Receipt · pact #1 · 6 Dec 2026</span>
+        <div class="cert-amount" style="margin-top:14px">₦1,600<small>to Psalm, for a new remote</small></div>
+        <dl class="cert-rows">
+          <div><dt>Cost</dt><dd><b>$1.0977</b> <span class="muted">all fees included</span></dd></div>
+          <div><dt>Rate</dt><dd>₦1,457.55 per $1 <span class="muted">· official ₦1,365.57</span></dd></div>
+          <div><dt>vs official</dt><dd><b class="mint">+6.74%</b> more naira per dollar</dd></div>
+          <div><dt>vs typical</dt><dd><b class="mint">$0.18 less</b> <span class="muted">than the 8.78% regional average (World Bank RPW)</span></dd></div>
+          <div><dt>Tag</dt><dd><span class="mono">celo_5dd113c1f89b</span> <span class="muted">on every step</span></dd></div>
+        </dl>
+      </figure>
     </div>
   </section>
 

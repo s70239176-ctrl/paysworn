@@ -7,6 +7,7 @@ for (const el of document.querySelectorAll("svg-icon")) el.outerHTML = icon(el.g
 $("#hero-seal").innerHTML = seal("ok");
 $("#payee-seal").innerHTML = seal("ok", "Mandate active · Read from Celo · ");
 $("#cta-seal").innerHTML = seal("ok");
+$("#story-seal").innerHTML = seal("ok", "Paid on Celo mainnet · Sworn · ");
 // Live numbers from the agent's mainnet Textile quote (₦1,600, a typical first payment). If the agent is
 // unreachable, the page keeps its static wording and hides the quote card rather than showing stale figures.
 async function liveQuote() {
