@@ -2,11 +2,11 @@
 
 **Paysworn pays the people you owe exact local currency, on time, from your own dollar wallet, under limits the chain enforces. The agent never holds your money, and the person you pay can check every promise on Celo.**
 
-**[Try it live at paysworn.vercel.app](https://paysworn.vercel.app)** · [Psalm's proof page](https://paysworn.vercel.app/proof/?pact=1)
+**▶ [Watch the 2:19 demo](https://youtu.be/wJJI7H0adrc)** · **[Try it live at paysworn.vercel.app](https://paysworn.vercel.app)** · [Psalm's proof page](https://paysworn.vercel.app/proof/?pact=1) · [Submission post on X](https://x.com/stunnerr101/status/2129715586444013910)
 
 Built for the **Agents Open for Business** hackathon on Celo · Tracks: **Stablecoin Corridors (Textile FX)** and **Altana Smart Agentic Wallets** · **Live on Celo mainnet** · ERC-8004 agent **#10258** · Self Agent ID **#290**
 
-**Judges, start here:** open [Psalm's proof page](https://paysworn.vercel.app/proof/?pact=1). It reads a real mainnet pact straight from the chain: who pays him, how much, the agent's onchain limits, the payment he received, that the payer has since stopped the agent, and that the agent is backed by a Self-verified human. No wallet needed.
+**Judges, start here:** watch the [2:19 demo](https://youtu.be/wJJI7H0adrc), then open [Psalm's proof page](https://paysworn.vercel.app/proof/?pact=1). It reads a real mainnet pact straight from the chain: who pays him, how much, the agent's onchain limits, the payment he received, that the payer has since stopped the agent, and that the agent is backed by a Self-verified human. No wallet needed.
 
 ![paysworn.vercel.app: the landing page, with a live Textile FX quote](docs/screenshots/landing.png)
 
