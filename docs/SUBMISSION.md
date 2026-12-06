@@ -16,7 +16,15 @@
 Paysworn pays the people you owe exact pesos, rupiah or naira, on time, from your own dollar wallet, converting at Textile's live price inside a pay window, with agent keys that can't pay anyone else and a mandate the payee can verify onchain.
 
 ## Named user and the job done
-`<Name / business>` pays `<payee relationship>` `<amount, currency, frequency>`. Before Paysworn: `<their method>`, costing `<measured %>` and `<time per payment>`. With Paysworn: `<n>` payments so far. The receipts show `<+x% vs official rate>` and `<$ saved>` in total. *(The source of every figure: Paysworn's receipts and the user's own stated baseline.)*
+**Ernest Amachree (payer) and Psalm (payee).** Ernest keeps dollars (USD₮) in his own passkey wallet on Celo mainnet. He owed Psalm for a new remote, priced in naira. Instead of buying naira and sending it by hand, he set up a Paysworn pact: ₦1,600 to Psalm's Celo wallet `0xE36f3B98e8f4D18d81924FD977DC52dcee1F0942`.
+
+- **How it went.** Ernest first set the pact up for a different recipient, who then couldn't take part (that pact's one payment, ₦1,600, reached them). He used **Change who you pay** to point it at Psalm in one passkey signature. The agent kept its keys, so there were no new key fees; the network fee was about $0.01, paid in CELO. Within seconds the agent bought exactly ₦1,600 through Textile FX and [paid Psalm](https://celoscan.io/tx/0x983afc65908bab773fdb4d5756805e61a1bf8112c13fe954998ed0945a8dcafa) (6 Dec 2026, 00:22 UTC).
+- **What it cost.** **$1.0977**, all fees included, at **₦1,457.55 per dollar**. That's **+6.74%** more naira per dollar than the official mid-market rate (₦1,365.57, from open.er-api at the time). Buying the same ₦1,600 at the official rate would have cost $1.1717, so Ernest spent **$0.074 less (6.3%)**. ([conversion](https://celoscan.io/tx/0x6acf840e2b7d6f9fe51e3c31620f03d071a7ea5273e2071da40fcb3a0805cc31))
+- **What Psalm can check.** The [proof page for pact #1](https://paysworn.vercel.app/proof/?pact=1) shows the payment, the fixed payee and amount, and the agent's limits. Ernest then pressed **Stop payments**, so it now also shows that the agent is stopped ([revoke](https://celoscan.io/tx/0xef1cb9cb9bf55e2815b0e2844400bb582eb695ce6707b4c7407acd089d2dfd7f)).
+
+The saving above is measured against the official mid-market rate, which is what Paysworn's receipt records. Ernest didn't enter what his usual way of paying costs, so the receipt makes no comparison with that.
+
+*(Every figure comes from Paysworn's receipt and the transactions linked above.)*
 
 ## How it works (both tracks)
 1. The payer keeps USD₮ in **their own Altana smart wallet**, which is passkey-protected and non-custodial.
