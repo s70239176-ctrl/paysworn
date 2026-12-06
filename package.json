@@ -16,7 +16,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "bugs": {
     "url": "https://github.com/s70239176-ctrl/paysworn/issues"
@@ -29,6 +29,7 @@
     "@hono/node-server": "2.1.11",
     "@libsql/client": "0.18.0",
     "@noble/curves": "1.9.1",
+    "@selfxyz/agent-sdk": "^0.3.1",
     "@x402/evm": "2.32.0",
     "@x402/fetch": "2.32.0",
     "hono": "4.13.23",

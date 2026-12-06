@@ -7,7 +7,7 @@ import "./proof.css";
 
 mountChrome("proof");
 for (const [id, ic, t] of [["pact-title", "scroll", "The pact"], ["keys-title", "key", "Who may pay you"], ["hist-title", "receipt", "Payments received"],
-  ["glance-title", "gauge", "At a glance"], ["lookup-title", "search", "Check another pact"], ["how-title", "shield", "How this is verified"]] as const)
+  ["glance-title", "gauge", "At a glance"], ["human-title", "fingerprint", "Who runs the agent"], ["lookup-title", "search", "Check another pact"], ["how-title", "shield", "How this is verified"]] as const)
   $(`#${id}`).innerHTML = `${icon(ic)} ${t}`;
 
 // ---------------------------------------------------------------- networks & official deployments
@@ -25,6 +25,34 @@ const unofficial = !!LOCK && !!NET.lock && LOCK !== getAddress(NET.lock);
 const pactParam = q.get("pact");
 const PACT = pactParam && /^\d{1,30}$/.test(pactParam) ? BigInt(pactParam) : null;
 const pc = createPublicClient({ chain: NET.chain, transport: http(NET.rpc, { batch: true, retryCount: 2 }) });
+
+// ---------------------------------------------------------------- Self Agent ID: a verified human behind the agent
+// Paysworn's agent is registered with Self Agent ID. Its operator proved with a passport, in zero knowledge, that they
+// are one real person over 18 and not on the OFAC list. This reads the Self registry directly; nothing is taken on trust.
+import selfAgent from "../../deployments/self-agent.mainnet.json";
+const selfAbi = parseAbi(["function isVerifiedAgent(bytes32) view returns (bool)", "function getAgentId(bytes32) view returns (uint256)", "function isProofFresh(uint256) view returns (bool)"]);
+async function showHuman() {
+  const key = `0x${selfAgent.agentAddress.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
+  const reg = selfAgent.registry as Hex;
+  const link = `https://agent-api.self.xyz/api/agent/info/42220/${selfAgent.agentId}`;
+  try {
+    const [verified, id] = await Promise.all([
+      pc.readContract({ address: reg, abi: selfAbi, functionName: "isVerifiedAgent", args: [key] }),
+      pc.readContract({ address: reg, abi: selfAbi, functionName: "getAgentId", args: [key] }),
+    ]);
+    const fresh = id > 0n ? await pc.readContract({ address: reg, abi: selfAbi, functionName: "isProofFresh", args: [id] }) : false;
+    const ok = verified && fresh && id === BigInt(selfAgent.agentId);
+    $("#human").innerHTML = `
+      <p class="row" style="gap:8px;margin:0 0 10px"><span class="badge ${ok ? "ok" : "bad"}">${icon(ok ? "badge" : "shieldAlert")} ${ok ? "Verified human operator" : "Not verified right now"}</span></p>
+      <p class="small" style="margin:0">${ok
+        ? `Paysworn's agent is registered with <b>Self Agent ID #${esc(id)}</b>. Its operator proved with a passport, in zero knowledge, that they are one real person over 18 and not on the OFAC sanctions list. No name or nationality is shared.`
+        : `The Self registry doesn't currently show a fresh human proof for Paysworn's agent. The pact checks above don't depend on it.`}</p>
+      <p class="tiny muted" style="margin:10px 0 0">Agent ${addrLink(NET.explorer, selfAgent.agentAddress)} · registry ${addrLink(NET.explorer, reg)} · <a href="${link}" target="_blank" rel="noopener">Self record ${icon("external")}</a></p>`;
+  } catch {
+    $("#human").innerHTML = `<p class="small muted" style="margin:0">Couldn't read the Self registry just now. <a href="${link}" target="_blank" rel="noopener">See Self Agent ID #${esc(selfAgent.agentId)} ${icon("external")}</a></p>`;
+  }
+}
+showHuman();
 
 if (PACT !== null) $<HTMLInputElement>("#lk-pact").value = String(PACT);
 $("#lookup").addEventListener("submit", (e) => {

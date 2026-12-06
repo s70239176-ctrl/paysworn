@@ -1,0 +1,11 @@
+{
+  "agentId": 290,
+  "agentAddress": "0x105937D73B1328e9b7515AFe979A36afeeC292e5",
+  "registry": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+  "chainId": 42220,
+  "disclosures": {
+    "minimumAge": 18,
+    "ofac": true
+  },
+  "mode": "wallet-free"
+}

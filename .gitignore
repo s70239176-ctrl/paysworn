@@ -21,3 +21,8 @@ data/
 dist/
 
 .vercel
+video/node_modules/
+video/build/
+video/out/
+self-session.url
+video/

@@ -7,6 +7,8 @@
 **Repo:** https://github.com/s70239176-ctrl/paysworn
 **Attribution tag:** `celo_5dd113c1f89b` (on every transaction Paysworn sends, including Altana relay intents)
 **ERC-8004 agent:** mainnet **#10258** on `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([registration tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f)) (testnet rehearsal: #1207 on Celo Sepolia)
+
+**Self Agent ID (recommended):** mainnet agent **#290**, agent `0x105937D73B1328e9b7515AFe979A36afeeC292e5`, passport-verified (over 18, OFAC-screened, nationality not disclosed), proof fresh until 2027-12-06. Check: `GET https://agent-api.self.xyz/api/agent/info/42220/290`. The payee proof page reads it live from the Self registry `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944` (`isVerifiedAgent` + `isProofFresh`, in `site/proof/main.ts`, `showHuman()`).
 **Agent / operator wallet:** `0x2E87201e83796863Ee3e68700e2c3207C18cd69D` · **PayeeLock (mainnet):** [`0x67cfb876be035437816a01e1522d6813d7237ba3`](https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3)
 **Altana wallet(s):** payer passkey wallet [`0x8f4A37d585f03771f6A0538E5a33391936216a65`](https://celoscan.io/address/0x8f4A37d585f03771f6A0538E5a33391936216a65) (Celo mainnet), plus each user's own wallet (listed under Traction)
 **Site:** https://paysworn.vercel.app · app https://paysworn.vercel.app/app/ · proof page https://paysworn.vercel.app/proof/ · agent service https://paysworn-agent.onrender.com (Celo mainnet only)
@@ -48,6 +50,7 @@ The receipt measures against the official mid-market rate. The 8.78% comparison 
 | Session key with spend cap, allowlist and expiry, shown in demo | demo 1:05–1:35; onchain via `canExecutePackedInfos` / `spendInfos` |
 | Revoke tx and the agent stopped | [Payer key revoked](https://celoscan.io/tx/0xef1cb9cb9bf55e2815b0e2844400bb582eb695ce6707b4c7407acd089d2dfd7f) from the app's Stop payments (00:37 UTC, 6 Dec). The agent logged "stopped: the owner revoked the Payer key" at its next check (00:42 UTC), and the payee's [proof page](https://paysworn.vercel.app/proof/?pact=1) reads "The payer has stopped the agent". The wallet now holds only its admin key and the Converter key. Altana's revoke transaction carries no app attribution tag (see `ALTANA-REVIEWS.md` #1) |
 | ERC-8004 identity | **#10258** on `0x8004A169…a432` ([tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f)) |
+| Self Agent ID | **#290** ([record](https://agent-api.self.xyz/api/agent/info/42220/290)), shown live on the proof page |
 
 ## Traction (independent users)
 `<n>` payer wallets, each funded by its owner (none funded by the team), `<n>` payments. List: `<wallet → payments → total>`. Recruitment: `<how>`. Gas: relay fees are paid from each payer's own wallet; nothing is sponsored by the team.
