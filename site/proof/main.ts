@@ -217,6 +217,8 @@ async function main() {
   if (p.cancelled) verdict("bad", "Cancelled", "This pact was cancelled by the payer", "No further payments will be made under it.", block.number);
   else if (expired) verdict("bad", "Expired", "This pact has ended", `It expired on ${esc(when(p.expiry))}. No further payments will be made under it.`, block.number);
   else if (!activeKeys.length) verdict("bad", "Agent stopped", "The payer has stopped the agent", "The pact still exists, but no agent key can pay it right now. Contact the payer if you expected another payment.", block.number);
+  else if (covered === 0n && p.paymentsMade > 0) verdict("ok", "Paid in full", "You've received every payment approved so far",
+    `${p.paymentsMade} payment${p.paymentsMade === 1 ? "" : "s"} of ${esc(amt)}, from ${esc(short(p.payer))}. The agent stays authorised until ${esc(day(p.expiry))}; more payments go out if the payer approves a bigger budget.`, block.number);
   else if (covered === 0n) verdict("warn", "Budget used up", "The agent is authorised, but the budget is spent", "The payer needs to approve more before the next payment can go out.", block.number);
   else verdict(unofficial ? "warn" : "ok", unofficial ? "Unofficial contract" : "Mandate active", `You're set to receive ${amt}`,
     `${head}, from ${esc(short(p.payer))}, until ${esc(day(p.expiry))}. An active agent key is authorised to pay you and the payer has approved a budget for <b>${covered} more payment${covered === 1n ? "" : "s"}</b>. ` +

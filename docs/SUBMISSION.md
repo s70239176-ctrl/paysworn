@@ -8,7 +8,7 @@
 **Attribution tag:** `celo_5dd113c1f89b` (on every transaction Paysworn sends, including Altana relay intents)
 **ERC-8004 agent:** mainnet **#10258** on `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432` ([registration tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f)) (testnet rehearsal: #1207 on Celo Sepolia)
 **Agent / operator wallet:** `0x2E87201e83796863Ee3e68700e2c3207C18cd69D` · **PayeeLock (mainnet):** [`0x67cfb876be035437816a01e1522d6813d7237ba3`](https://celoscan.io/address/0x67cfb876be035437816a01e1522d6813d7237ba3)
-**Altana wallet(s):** `<team demo wallet>` plus each user's own wallet (listed under Traction)
+**Altana wallet(s):** payer passkey wallet [`0x8f4A37d585f03771f6A0538E5a33391936216a65`](https://celoscan.io/address/0x8f4A37d585f03771f6A0538E5a33391936216a65) (Celo mainnet), plus each user's own wallet (listed under Traction)
 **Site:** https://paysworn.vercel.app · app https://paysworn.vercel.app/app/ · proof page https://paysworn.vercel.app/proof/ · agent service https://paysworn-agent.onrender.com (Celo mainnet only)
 **Demo video:** `<link>`
 
@@ -33,9 +33,9 @@ Paysworn pays the people you owe exact pesos, rupiah or naira, on time, from you
 ## Hard requirements: evidence
 | Requirement | Evidence |
 |---|---|
-| Tagged Textile FX conversion in a listed corridor, in the product flow | `<mainnet convert tx>` (USD₮ → `<cNGN/IDRX/wARS/wBRL>`), tag verified with `verifyTx` |
-| Local stablecoin reaches a recipient outside the team | `<mainnet pay tx>` → `<payee address>` |
-| Agent acts from an Altana wallet on Celo mainnet | `<wallet>`, intents `<txs>` |
+| Tagged Textile FX conversion in a listed corridor, in the product flow | USD₮ → **cNGN**, exact output ₦1,600 each: [pact #0 conversion](https://celoscan.io/tx/0x642e348348ba6322504bc6e5f5633a067342b292ef63439e9eb9d6497ffe2be2) (1.10112 USD₮, +6.14% vs official) · [pact #1 conversion](https://celoscan.io/tx/0x6acf840e2b7d6f9fe51e3c31620f03d071a7ea5273e2071da40fcb3a0805cc31) (1.097729 USD₮, +6.74%). Tags verified with `verifyTx`: `["altana","celo_5dd113c1f89b"]` (`scripts/verify-tags.ts`) |
+| Local stablecoin reaches a recipient outside the team | [₦1,600 → `0xB41f…Ee31`](https://celoscan.io/tx/0x95531889a8ebf4011abfd7a2e327f3407b4239a0a4144b93cb80c797ce44b281) (pact #0) · [₦1,600 → `0xE36f…0942`](https://celoscan.io/tx/0x983afc65908bab773fdb4d5756805e61a1bf8112c13fe954998ed0945a8dcafa) (pact #1, after a payee change). Both tagged |
+| Agent acts from an Altana wallet on Celo mainnet | Wallet `0x8f4A…6a65`. Owner intents: [pact #0 setup](https://celoscan.io/tx/0x40e91ac94969c1707b74f532539085068f488b2d6578371b2f3d97633dee58f7) and [change payee: cancel #0 + create #1](https://celoscan.io/tx/0x79ab73bfe78d074613507ab76311698cb0f4e8322af1c90552cb520800934c7d). Agent intents: the two conversions and two payments above, all tagged |
 | Session key with spend cap, allowlist and expiry, shown in demo | demo 1:05–1:35; onchain via `canExecutePackedInfos` / `spendInfos` |
 | Revoke tx and the agent stopped | `<mainnet revoke tx>`; agent event "stopped: the owner revoked the Payer key" (demo 3:05) |
 | ERC-8004 identity | **#10258** on `0x8004A169…a432` ([tx](https://celoscan.io/tx/0xa94b9c95d014bd82b0700699249b59b1bb19186da05d2d67f2bffa4f4b18998f)) |
